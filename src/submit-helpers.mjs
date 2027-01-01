@@ -3,21 +3,38 @@
 
 const CASE_ID_PATTERN = /^PIR-\d{4}-\d{6}$/;
 
+function defaultSelectValue(sel) {
+  if (!sel) return "";
+  const options = [...sel.options];
+  const selected = options.find((o) => o.defaultSelected) ?? options[0];
+  return selected?.value ?? "";
+}
+
 export function applySubmitPresets(form, search) {
   const params = new URLSearchParams(search);
   const sel = form.querySelector('select[name="kind"]');
   const refInput = form.querySelector('input[name="ref"]');
+  const defaultKind = defaultSelectValue(sel);
+  const defaultRef = refInput?.defaultValue ?? "";
   const preset = params.get("type");
-  if (sel && preset && [...sel.options].some((o) => o.value === preset)) {
-    sel.value = preset;
+  const kind =
+    sel && preset && [...sel.options].some((o) => o.value === preset)
+      ? preset
+      : defaultKind;
+  if (sel && kind !== defaultKind && sel.value === defaultKind) {
+    sel.value = kind;
   }
-  if (refInput) {
-    const paper = params.get("paper");
-    if (paper) refInput.value = paper;
-    const ref = params.get("case");
-    if (ref && CASE_ID_PATTERN.test(ref)) refInput.value = ref;
+  const paper = params.get("paper");
+  const caseId = params.get("case");
+  const ref = refInput
+    ? caseId && CASE_ID_PATTERN.test(caseId)
+      ? caseId
+      : paper || defaultRef
+    : "";
+  if (refInput && ref !== defaultRef && refInput.value === defaultRef) {
+    refInput.value = ref;
   }
-  return { sel, refInput };
+  return { sel, refInput, kind, ref };
 }
 
 export function shouldInvalidatePreview(target) {

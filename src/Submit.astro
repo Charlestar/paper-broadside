@@ -169,7 +169,7 @@ import AttachmentReader from "./AttachmentReader.astro";
   const status = document.querySelector<HTMLElement>("#zipStatus")!;
   const f = document.querySelector<HTMLFormElement>("#entry")!;
   const sel = f.querySelector<HTMLSelectElement>('select[name="kind"]')!;
-  applySubmitPresets(f, location.search);
+  const draftDefaults = applySubmitPresets(f, location.search);
   const view = document.querySelector<HTMLElement>("#preview")!,
     pre = view.querySelector("pre")!,
     btn = view.querySelector<HTMLButtonElement>("#copyDraft")!,
@@ -224,7 +224,7 @@ import AttachmentReader from "./AttachmentReader.astro";
   };
   f.addEventListener("input", onFormEdit);
   f.addEventListener("change", onFormEdit);
-  bindDraft(f, invalidatePreview);
+  bindDraft(f, invalidatePreview, draftDefaults);
   f.onsubmit = async (e) => {
     e.preventDefault();
     const token = gate.invalidate();
