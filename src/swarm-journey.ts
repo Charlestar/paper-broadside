@@ -762,7 +762,10 @@ export function createJourney(
     }
     if (index === 0) remember(-1);
     if (index === 3) resetList = false;
-    else if (from === 3) resetList = true;
+    else if (from === 3) {
+      filter.cancel();
+      resetList = true;
+    }
     if (row) positionList(row);
     if (index < 3 && !selectedRow) records.scrollTop = 0;
     target = stops[index];
@@ -1072,6 +1075,7 @@ export function createJourney(
     if (root.hidden) return;
     cancelIdleAdvance();
     cancelPull();
+    filter.cancel();
     document.body.insertBefore(footer, afterFooter);
     footer.inert = !!dialog?.open;
     cancelAnimationFrame(raf);
@@ -1188,5 +1192,6 @@ export function createJourney(
     reset: finish,
     leave: () => leave(false),
     back: goBack,
+    cancelPending: () => filter.cancel(),
   };
 }

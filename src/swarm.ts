@@ -684,6 +684,10 @@ export function swarm(container: HTMLElement) {
     } else journey.leave();
     restoreDetail();
   }
+  function cancelPending() {
+    filter.cancel();
+    journey.cancelPending();
+  }
   const loadingMessage = results ? find(".library-loading span") : undefined;
   const retrySearch = results ? find(".retry-search") : undefined;
   const libraryNav = results
@@ -698,6 +702,7 @@ export function swarm(container: HTMLElement) {
           loadingMessage!.textContent = message;
           retrySearch!.hidden = !showRetry;
         },
+        onCancelPending: cancelPending,
         onFailureReset: () => {
           journey.reset();
           showGallery(false);
@@ -713,7 +718,10 @@ export function swarm(container: HTMLElement) {
       })
     : undefined;
   function navigate() {
-    if (!libraryNav) return restore();
+    if (!libraryNav) {
+      cancelPending();
+      return restore();
+    }
     void libraryNav.navigate();
   }
   window.addEventListener("popstate", navigate);

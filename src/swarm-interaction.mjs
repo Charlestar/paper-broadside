@@ -158,6 +158,7 @@ export function createPendingSearch({
   onSubmit,
 }) {
   let params = new URLSearchParams();
+  let committed = new URLSearchParams();
   let revision = 0;
   let pendingRevision = 0;
 
@@ -180,6 +181,7 @@ export function createPendingSearch({
     } else {
       pendingRevision = 0;
     }
+    committed = new URLSearchParams(params);
     onSyncControls(params);
     setOutput(getTotal());
     onChange(params.toString(), animate);
@@ -203,17 +205,34 @@ export function createPendingSearch({
     return pendingRevision !== 0 && pendingRevision === revision;
   }
 
+  function cancel() {
+    const dirty = isPending() || params.toString() !== committed.toString();
+    if (!dirty) return false;
+    revision++;
+    pendingRevision = 0;
+    params = new URLSearchParams(committed);
+    const value = params.get("q") ?? "";
+    if (getInputValue() !== value) setInputValue(value);
+    onSyncControls(params);
+    setOutput(getTotal());
+    return true;
+  }
+
   function sync(query, { resetPanel = false, preservePending = false } = {}) {
     const keepPending = !resetPanel && preservePending && isPending();
-    const committed = new URLSearchParams(query);
+    committed = new URLSearchParams(query);
     if (!keepPending) {
       revision++;
       pendingRevision = 0;
-      params = committed;
+      params = new URLSearchParams(committed);
       const value = params.get("q") ?? "";
       if (getInputValue() !== value) setInputValue(value);
     }
-    return { committed, params, keepPending };
+    return {
+      committed: new URLSearchParams(committed),
+      params,
+      keepPending,
+    };
   }
 
   return {
@@ -226,6 +245,7 @@ export function createPendingSearch({
     apply,
     update,
     reset,
+    cancel,
     sync,
   };
 }
@@ -237,11 +257,16 @@ export function createLibraryNavigator({
   isReady,
   setReady,
   setLoadingState,
+  onCancelPending,
   onFailureReset,
   onRestore,
   onReveal,
 }) {
+  let navRevision = 0;
+
   function navigate() {
+    const request = ++navRevision;
+    onCancelPending?.();
     const route = readRoute();
     const needsText = [route.query, route.within].some((q) =>
       new URLSearchParams(q).get("q")?.trim(),
@@ -252,10 +277,10 @@ export function createLibraryNavigator({
       const url = getHref();
       pending.then(
         () => {
-          if (getHref() === url) navigate();
+          if (navRevision === request && getHref() === url) navigate();
         },
         () => {
-          if (getHref() !== url) return;
+          if (navRevision !== request || getHref() !== url) return;
           onFailureReset();
           setReady(false);
           setLoadingState("全文索引加载失败。", true);

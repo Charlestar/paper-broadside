@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { searchCases } from "../src/case-search.mjs";
 import {
   createLibraryNavigator,
   createPendingSearch,
@@ -979,4 +980,601 @@ test("Bug 5 边界: 深链保留模式与查询、先退后进不越界、首页
     assert.equal(location.href, atlasUrl);
     assert.equal(browser.popListenerCount, 0);
   }
+});
+
+function createCoupledLibraryHarness(t, initialUrl, { asyncGo = true } = {}) {
+  const browser = setupMockBrowser(t, initialUrl, { asyncGo });
+  const api = routes(true);
+  const fullTexts = new Map([
+    [
+      "PIR-WAA",
+      "windowsagentarena benchmark os desktop evaluation reproducibility",
+    ],
+    ["PIR-FIN", "finmme financial multimodal benchmark evaluation"],
+  ]);
+  const records = [
+    {
+      id: "PIR-WAA",
+      ids: "pir-waa",
+      text: "",
+      url: "/cases/PIR-WAA/",
+      field: "17",
+      subfield: "1702",
+      fields: [
+        "评测与结论",
+        "E2",
+        "支持",
+        "无回应",
+        "已发表",
+        "2025",
+        "2025",
+        "无开放任务",
+        "泛 AI",
+      ],
+      venues: [{ name: "ICML", year: "2025" }],
+    },
+    {
+      id: "PIR-FIN",
+      ids: "pir-fin",
+      text: "",
+      url: "/cases/PIR-FIN/",
+      field: "17",
+      subfield: "1702",
+      fields: [
+        "评测与结论",
+        "E2",
+        "支持",
+        "无回应",
+        "已发表",
+        "2025",
+        "2025",
+        "无开放任务",
+        "泛 AI",
+      ],
+      venues: [{ name: "NeurIPS", year: "2025" }],
+    },
+  ];
+
+  let sharedDeferred = null;
+  let textLoaded = false;
+  let loadCalls = 0;
+
+  function deferNextIndex() {
+    textLoaded = false;
+    for (const item of records) item.text = "";
+    sharedDeferred = deferred();
+    return sharedDeferred;
+  }
+
+  function resolveSharedIndex() {
+    assert.ok(sharedDeferred, "预期存在挂起的共享全文索引 Promise");
+    const current = sharedDeferred;
+    sharedDeferred = null;
+    for (const item of records) item.text = fullTexts.get(item.id);
+    textLoaded = true;
+    current.resolve();
+  }
+
+  function rejectSharedIndex(err = new Error("503")) {
+    assert.ok(sharedDeferred, "预期存在挂起的共享全文索引 Promise");
+    const current = sharedDeferred;
+    sharedDeferred = null;
+    current.reject(err);
+  }
+
+  function loadText() {
+    loadCalls += 1;
+    if (textLoaded) return undefined;
+    if (!sharedDeferred) sharedDeferred = deferred();
+    return sharedDeferred.promise;
+  }
+
+  let mode = "fields";
+  let query = "";
+  let ready = false;
+  let inputValue = "";
+  let outputText = "";
+  let totalText = "";
+  let filtered = records;
+  const searchChanges = [];
+
+  let journeyOpen = false;
+  let journeyKey = "";
+  let journeyStep = 0;
+  let withinQuery = "";
+  let withinInput = "";
+  let withinOutput = "";
+  let withinTotal = "";
+  let withinFiltered = records;
+  const withinChanges = [];
+
+  let loadingMsg = "正在载入案件图谱…";
+  let retryVisible = false;
+  let failureResets = 0;
+
+  const search = createPendingSearch({
+    loadText,
+    isHiddenOrInert: () => journeyOpen || !ready,
+    getInputValue: () => inputValue,
+    setInputValue: (v) => {
+      inputValue = v;
+    },
+    setOutput: (text) => {
+      outputText = text;
+    },
+    getTotal: () => totalText,
+    onSyncControls: () => {},
+    onChange: (value, animate) => {
+      searchChanges.push({ mode, value, animate });
+      if (value === query) return;
+      api.replaceView(mode, "", 0, undefined, value);
+      switchMode(mode, animate);
+    },
+  });
+
+  const withinSearch = createPendingSearch({
+    loadText,
+    isHiddenOrInert: () => !journeyOpen || journeyStep !== 3 || !ready,
+    getInputValue: () => withinInput,
+    setInputValue: (v) => {
+      withinInput = v;
+    },
+    setOutput: (text) => {
+      withinOutput = text;
+    },
+    getTotal: () => withinTotal,
+    onSyncControls: () => {},
+    onChange: (value) => {
+      withinChanges.push({ key: journeyKey, value });
+      if (withinQuery === value) return;
+      applyWithinFilter(value);
+      api.visitStep(mode, journeyKey, 3, undefined, withinQuery);
+    },
+  });
+
+  function applyFilter(nextQuery, preservePending = false) {
+    const { committed, keepPending } = search.sync(nextQuery, {
+      resetPanel: false,
+      preservePending,
+    });
+    filtered = searchCases(records, committed).selected;
+    totalText = filtered.length + " 条案件";
+    if (!keepPending) outputText = totalText;
+  }
+
+  function applyWithinFilter(nextWithin, resetPanel = false) {
+    withinQuery = nextWithin;
+    const { committed, keepPending } = withinSearch.sync(nextWithin, {
+      resetPanel,
+      preservePending: false,
+    });
+    withinFiltered = searchCases(records, committed).selected;
+    withinTotal = withinFiltered.length + " / " + records.length;
+    if (!keepPending) withinOutput = withinTotal;
+  }
+
+  function switchMode(nextMode, _animate = true, preservePending = false) {
+    mode = nextMode;
+    const nextQuery = api.readRoute()?.query ?? "";
+    const keepPending = preservePending && nextQuery === query;
+    query = nextQuery;
+    applyFilter(query, keepPending);
+  }
+
+  function chooseMode(nextMode) {
+    if (nextMode === mode) return;
+    api.pushView(nextMode);
+    switchMode(nextMode, true, true);
+  }
+
+  function restoreDetail() {
+    const route = api.readRoute();
+    if (!route?.key) return;
+    journeyOpen = true;
+    journeyKey = route.key;
+    journeyStep = route.step;
+    applyWithinFilter(route.step === 3 ? (route.within ?? "") : "", true);
+  }
+
+  function restore() {
+    const route = api.readRoute();
+    if (!route) return;
+    if (
+      route.mode === mode &&
+      route.query === query &&
+      route.key &&
+      journeyOpen &&
+      journeyKey === route.key
+    ) {
+      journeyStep = route.step;
+      if (route.step === 3) applyWithinFilter(route.within ?? "", true);
+      else withinSearch.cancel();
+      return;
+    }
+    if (route.mode !== mode || route.query !== query || route.key) {
+      journeyOpen = false;
+      withinSearch.cancel();
+      if (mode !== route.mode || route.query !== query) switchMode(route.mode);
+    } else {
+      journeyOpen = false;
+      withinSearch.cancel();
+    }
+    restoreDetail();
+  }
+
+  const nav = createLibraryNavigator({
+    readRoute: () => api.readRoute(),
+    getHref: () => location.href,
+    loadText,
+    isReady: () => ready,
+    setReady: (value) => {
+      ready = value;
+    },
+    setLoadingState: (msg, showRetry) => {
+      loadingMsg = msg;
+      retryVisible = showRetry;
+    },
+    onCancelPending: () => {
+      search.cancel();
+      withinSearch.cancel();
+    },
+    onFailureReset: () => {
+      failureResets += 1;
+      journeyOpen = false;
+      withinSearch.cancel();
+    },
+    onRestore: restore,
+    onReveal: (nextMode) => {
+      switchMode(nextMode, false);
+      restoreDetail();
+    },
+  });
+
+  window.addEventListener("popstate", () => {
+    void nav.navigate();
+  });
+
+  return {
+    browser,
+    api,
+    search,
+    withinSearch,
+    nav,
+    chooseMode,
+    deferNextIndex,
+    resolveSharedIndex,
+    rejectSharedIndex,
+    get loadCalls() {
+      return loadCalls;
+    },
+    get mode() {
+      return mode;
+    },
+    get ready() {
+      return ready;
+    },
+    get inputValue() {
+      return inputValue;
+    },
+    get outputText() {
+      return outputText;
+    },
+    get filteredIds() {
+      return filtered.map((item) => item.id);
+    },
+    get searchChanges() {
+      return searchChanges;
+    },
+    get journeyOpen() {
+      return journeyOpen;
+    },
+    get withinInput() {
+      return withinInput;
+    },
+    get withinOutput() {
+      return withinOutput;
+    },
+    get withinFilteredIds() {
+      return withinFiltered.map((item) => item.id);
+    },
+    get withinChanges() {
+      return withinChanges;
+    },
+    get loadingMsg() {
+      return loadingMsg;
+    },
+    get retryVisible() {
+      return retryVisible;
+    },
+    get failureResets() {
+      return failureResets;
+    },
+  };
+}
+
+test("Bug 3+4 联动: 共享延迟 swarm.json 下切标签后 history.go(-2) 回退到历史查询不被 FinMME 覆盖", async (t) => {
+  // 复现维护者在 Edge 上的完整步骤：
+  // 历史栈 0: /cases/?q=WindowsAgentArena -> 1: /cases/#swarm/list（刷新后索引未载入）
+  const fx = createCoupledLibraryHarness(t, "cases/?q=WindowsAgentArena");
+  fx.api.pushView("list");
+  fx.api.replaceView("list", "", 0, undefined, "");
+  assert.equal(
+    location.pathname + location.search + location.hash,
+    "/cases/#swarm/list",
+  );
+
+  // 初始载入 #swarm/list（无需全文索引）
+  fx.nav.navigate();
+  assert.equal(fx.ready, true);
+  assert.equal(fx.mode, "list");
+  assert.equal(fx.inputValue, "");
+  assert.deepEqual(fx.filteredIds, ["PIR-WAA", "PIR-FIN"]);
+
+  // 暂缓下一次 swarm.json，输入 FinMME 后点“全部学科”（保留挂起搜索）
+  fx.deferNextIndex();
+  const pendingApply = fx.search.update("q", "FinMME");
+  assert.equal(fx.search.isPending, true);
+  assert.equal(fx.inputValue, "FinMME");
+  assert.equal(fx.outputText, "加载索引…");
+
+  fx.chooseMode("fields");
+  assert.equal(fx.mode, "fields");
+  assert.equal(location.pathname + location.search + location.hash, "/cases/");
+  assert.equal(fx.search.isPending, true);
+  assert.equal(fx.inputValue, "FinMME");
+  assert.equal(fx.outputText, "加载索引…");
+  assert.equal(fx.browser.cursor, 2);
+
+  // 单次 history.go(-2) 回到 ?q=WindowsAgentArena，与旧 apply() 共享同一个延迟 Promise
+  history.go(-2);
+  fx.browser.flushGo();
+  assert.equal(
+    location.pathname + location.search + location.hash,
+    "/cases/?q=WindowsAgentArena",
+  );
+  assert.equal(
+    fx.search.isPending,
+    false,
+    "popstate 接管导航时应在等待 loadText 前使旧表单请求失效",
+  );
+  assert.equal(fx.inputValue, "");
+  assert.equal(fx.outputText, "2 条案件");
+
+  // 放行共享的 swarm.json 响应：即使旧 apply() 微任务先恢复，也不得改写 URL/输入框/结果
+  fx.resolveSharedIndex();
+  await pendingApply;
+  await flushMicrotasks();
+
+  assert.equal(
+    location.href,
+    "https://example.org/cases/?q=WindowsAgentArena",
+    "回退目标 URL 必须保持 WindowsAgentArena，不能被 FinMME 覆盖",
+  );
+  assert.equal(fx.mode, "fields");
+  assert.equal(fx.inputValue, "WindowsAgentArena");
+  assert.equal(fx.outputText, "1 条案件");
+  assert.deepEqual(fx.filteredIds, ["PIR-WAA"]);
+  assert.deepEqual(fx.searchChanges, []);
+});
+
+test("Bug 3+4 联动: 仅切标签无 popstate 时，共享延迟索引完成后仍将 FinMME 提交到新视图", async (t) => {
+  const fx = createCoupledLibraryHarness(t, "cases/#swarm/list");
+  fx.nav.navigate();
+  assert.equal(fx.mode, "list");
+
+  fx.deferNextIndex();
+  const pendingApply = fx.search.update("q", "FinMME");
+  fx.chooseMode("fields");
+  assert.equal(fx.mode, "fields");
+  assert.equal(fx.search.isPending, true);
+  assert.equal(fx.inputValue, "FinMME");
+  assert.equal(fx.outputText, "加载索引…");
+
+  fx.resolveSharedIndex();
+  await pendingApply;
+  await flushMicrotasks();
+
+  assert.equal(fx.mode, "fields");
+  assert.equal(location.href, "https://example.org/cases/?q=FinMME");
+  assert.equal(fx.inputValue, "FinMME");
+  assert.equal(fx.outputText, "1 条案件");
+  assert.deepEqual(fx.filteredIds, ["PIR-FIN"]);
+  assert.equal(fx.search.isPending, false);
+  assert.deepEqual(fx.searchChanges, [
+    { mode: "fields", value: "q=FinMME", animate: false },
+  ]);
+});
+
+test("Bug 3+4 联动边界: 挂起搜索期间 popstate 到无查询页（含同模式同查询）及共享索引失败重试", async (t) => {
+  // 1) popstate 到不同模式的无查询页（#swarm/list -> fields -> popstate 回 #swarm/list）
+  {
+    const fx = createCoupledLibraryHarness(t, "cases/#swarm/list");
+    fx.nav.navigate();
+    fx.deferNextIndex();
+    const pendingApply = fx.search.update("q", "FinMME");
+    fx.chooseMode("fields");
+    assert.equal(fx.search.isPending, true);
+
+    history.back();
+    fx.browser.flushGo();
+    assert.equal(fx.mode, "list");
+    assert.equal(fx.search.isPending, false);
+    assert.equal(fx.inputValue, "");
+    assert.equal(fx.outputText, "2 条案件");
+
+    fx.resolveSharedIndex();
+    await pendingApply;
+    await flushMicrotasks();
+    assert.equal(location.href, "https://example.org/cases/#swarm/list");
+    assert.equal(fx.inputValue, "");
+    assert.deepEqual(fx.filteredIds, ["PIR-WAA", "PIR-FIN"]);
+    assert.deepEqual(fx.searchChanges, []);
+  }
+
+  // 2) popstate 到相同模式且相同空查询的 /cases/（restore 不触发 switchMode，也必须清理挂起与文案）
+  {
+    const fx = createCoupledLibraryHarness(t, "cases/");
+    fx.nav.navigate();
+    fx.chooseMode("list");
+    fx.chooseMode("fields");
+    assert.equal(fx.browser.cursor, 2);
+
+    fx.deferNextIndex();
+    const pendingApply = fx.search.update("q", "FinMME");
+    assert.equal(fx.search.isPending, true);
+    assert.equal(fx.outputText, "加载索引…");
+
+    history.go(-2);
+    fx.browser.flushGo();
+    assert.equal(fx.mode, "fields");
+    assert.equal(fx.search.isPending, false);
+    assert.equal(fx.inputValue, "");
+    assert.equal(fx.outputText, "2 条案件");
+
+    fx.resolveSharedIndex();
+    await pendingApply;
+    await flushMicrotasks();
+    assert.equal(location.href, "https://example.org/cases/");
+    assert.equal(fx.inputValue, "");
+    assert.equal(fx.outputText, "2 条案件");
+    assert.deepEqual(fx.searchChanges, []);
+  }
+
+  // 3) 挂起搜索期间 popstate 到 ?q=WindowsAgentArena 且共享索引拒绝：错误与重试可见，重试成功恢复目标
+  {
+    const fx = createCoupledLibraryHarness(t, "cases/?q=WindowsAgentArena");
+    fx.api.pushView("list");
+    fx.api.replaceView("list", "", 0, undefined, "");
+    fx.nav.navigate();
+
+    fx.deferNextIndex();
+    const pendingApply = fx.search.update("q", "FinMME");
+    fx.chooseMode("fields");
+
+    history.go(-2);
+    fx.browser.flushGo();
+    assert.equal(fx.search.isPending, false);
+
+    fx.rejectSharedIndex(new Error("offline"));
+    await pendingApply;
+    await flushMicrotasks();
+
+    assert.equal(fx.ready, false, "共享索引失败后必须展示可见错误与重试按钮");
+    assert.equal(fx.failureResets, 1);
+    assert.equal(fx.loadingMsg, "全文索引加载失败。");
+    assert.equal(fx.retryVisible, true);
+    assert.equal(
+      fx.outputText,
+      "2 条案件",
+      "已失效的 FinMME 失败回调不得覆盖表单状态",
+    );
+    assert.equal(
+      location.href,
+      "https://example.org/cases/?q=WindowsAgentArena",
+    );
+
+    fx.deferNextIndex();
+    fx.nav.retry();
+    assert.equal(fx.loadingMsg, "正在载入全文索引…");
+    assert.equal(fx.retryVisible, false);
+    fx.resolveSharedIndex();
+    await flushMicrotasks();
+
+    assert.equal(fx.ready, true);
+    assert.equal(
+      location.href,
+      "https://example.org/cases/?q=WindowsAgentArena",
+    );
+    assert.equal(fx.inputValue, "WindowsAgentArena");
+    assert.equal(fx.outputText, "1 条案件");
+    assert.deepEqual(fx.filteredIds, ["PIR-WAA"]);
+  }
+});
+
+test("Bug 3+4 联动: 旅程组内 within 挂起搜索与 popstate 共享同一延迟 Promise 时不覆盖历史目标", async (t) => {
+  // 1) 从 ?q=WindowsAgentArena 进入某学科列表页（模拟刷新后索引未载入），输入 within=FinMME 后回退到 ?q=WindowsAgentArena
+  {
+    const fx = createCoupledLibraryHarness(t, "cases/?q=WindowsAgentArena");
+    fx.api.pushView("fields", "17");
+    fx.api.replaceView("fields", "17", 3, undefined, "", "");
+    fx.nav.navigate();
+    assert.equal(fx.journeyOpen, true);
+    assert.equal(fx.withinInput, "");
+
+    fx.deferNextIndex();
+    const pendingWithin = fx.withinSearch.update("q", "FinMME");
+    assert.equal(fx.withinSearch.isPending, true);
+    assert.equal(fx.withinInput, "FinMME");
+    assert.equal(fx.withinOutput, "加载索引…");
+
+    history.back();
+    fx.browser.flushGo();
+    assert.equal(
+      location.href,
+      "https://example.org/cases/?q=WindowsAgentArena",
+    );
+    assert.equal(fx.withinSearch.isPending, false);
+    assert.equal(fx.withinInput, "");
+
+    fx.resolveSharedIndex();
+    await pendingWithin;
+    await flushMicrotasks();
+
+    assert.equal(
+      location.href,
+      "https://example.org/cases/?q=WindowsAgentArena",
+    );
+    assert.equal(fx.journeyOpen, false);
+    assert.equal(fx.inputValue, "WindowsAgentArena");
+    assert.deepEqual(fx.filteredIds, ["PIR-WAA"]);
+    assert.deepEqual(fx.withinChanges, []);
+  }
+
+  // 2) 同旅程 Step 3 回退到另一条 within 查询（within=q%3DWindowsAgentArena），不被 FinMME 覆盖
+  {
+    const fx = createCoupledLibraryHarness(
+      t,
+      "cases/#swarm/fields/17/list?within=q%3DWindowsAgentArena",
+    );
+    fx.api.pushView("fields", "17");
+    fx.api.replaceView("fields", "17", 3, undefined, "", "");
+    fx.nav.navigate();
+    assert.equal(fx.journeyOpen, true);
+
+    fx.deferNextIndex();
+    const pendingWithin = fx.withinSearch.update("q", "FinMME");
+    assert.equal(fx.withinSearch.isPending, true);
+
+    history.back();
+    fx.browser.flushGo();
+    assert.equal(
+      location.href,
+      "https://example.org/cases/#swarm/fields/17/list?within=q%3DWindowsAgentArena",
+    );
+    assert.equal(fx.withinSearch.isPending, false);
+
+    fx.resolveSharedIndex();
+    await pendingWithin;
+    await flushMicrotasks();
+
+    assert.equal(
+      location.href,
+      "https://example.org/cases/#swarm/fields/17/list?within=q%3DWindowsAgentArena",
+    );
+    assert.equal(fx.journeyOpen, true);
+    assert.equal(fx.withinInput, "WindowsAgentArena");
+    assert.equal(fx.withinOutput, "1 / 2");
+    assert.deepEqual(fx.withinFilteredIds, ["PIR-WAA"]);
+    assert.deepEqual(fx.withinChanges, []);
+  }
+
+  // 确认生产源码已接通 filter.cancel()、journey.cancelPending() 与 onCancelPending
+  const filtersSource = readFileSync("src/swarm-filters.ts", "utf8");
+  const journeySource = readFileSync("src/swarm-journey.ts", "utf8");
+  const swarmSource = readFileSync("src/swarm.ts", "utf8");
+  assert(filtersSource.includes("search.cancel()"));
+  assert(journeySource.includes("cancelPending: () => filter.cancel()"));
+  assert(swarmSource.includes("onCancelPending: cancelPending"));
+  assert(swarmSource.includes("filter.cancel()"));
+  assert(swarmSource.includes("journey.cancelPending()"));
 });

@@ -187,12 +187,12 @@ export function filters(
     });
   };
 
-  return (
+  function apply(
     items: Item[],
     query: string,
     resetPanel = false,
     preservePending = false,
-  ): Item[] => {
+  ): Item[] {
     const { committed, params, keepPending } = search.sync(query, {
       resetPanel,
       preservePending,
@@ -209,5 +209,11 @@ export function filters(
     }
     expand(!resetPanel && !panel.inert);
     return selected;
-  };
+  }
+
+  return Object.assign(apply, {
+    cancel() {
+      if (search.cancel() && !panel.inert) renderOptions();
+    },
+  });
 }
