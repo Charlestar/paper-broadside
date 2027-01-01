@@ -622,6 +622,29 @@ test("Bug 3 边界: popstate/外部查询变更会取消挂起搜索，加载失
     assert.deepEqual(changes, [""]);
   }
 
+  // 4) 全新/空闲实例（revision === 0, pendingRevision === 0）调用 preservePending: true 不得误判挂起
+  {
+    let inputValue = "";
+    const fresh = createPendingSearch({
+      loadText: () => undefined,
+      isHiddenOrInert: () => false,
+      getInputValue: () => inputValue,
+      setInputValue: (v) => {
+        inputValue = v;
+      },
+      setOutput: () => {},
+      getTotal: () => "10 条案件",
+      onSyncControls: () => {},
+      onChange: () => {},
+    });
+    assert.equal(fresh.isPending, false);
+    const synced = fresh.sync("q=hello", { preservePending: true });
+    assert.equal(synced.keepPending, false);
+    assert.equal(synced.params.get("q"), "hello");
+    assert.equal(inputValue, "hello");
+    assert.equal(fresh.isPending, false);
+  }
+
   const swarmSource = readFileSync("src/swarm.ts", "utf8");
   assert(swarmSource.includes("switchMode(next, true, true)"));
   assert(swarmSource.includes("preservePending && nextQuery === query"));

@@ -199,9 +199,12 @@ export function createPendingSearch({
     return apply(true);
   }
 
+  function isPending() {
+    return pendingRevision !== 0 && pendingRevision === revision;
+  }
+
   function sync(query, { resetPanel = false, preservePending = false } = {}) {
-    const keepPending =
-      !resetPanel && preservePending && pendingRevision === revision;
+    const keepPending = !resetPanel && preservePending && isPending();
     const committed = new URLSearchParams(query);
     if (!keepPending) {
       revision++;
@@ -218,7 +221,7 @@ export function createPendingSearch({
       return params;
     },
     get isPending() {
-      return pendingRevision !== 0 && pendingRevision === revision;
+      return isPending();
     },
     apply,
     update,
