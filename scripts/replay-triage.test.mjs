@@ -12,17 +12,34 @@ import {
   paperKeys,
 } from "./replay-triage.mjs";
 import { fields } from "../src/submission.mjs";
+import inFlight from "./in-flight-submissions.json" with { type: "json" };
 const path = "submissions/test/README.md";
 const tree = new Map([[path, { mode: "100644", size: 12 }]]);
-const md = fields
-  .map(
-    ([k]) =>
-      "## " +
-      k +
-      "\n" +
-      (k === "来源定位" ? "https://example.org v1 p3" : k + "内容"),
-  )
-  .join("\n");
+const excerpt = `
+
+## 证据摘抄
+
+### 原文 · 文本
+来源 https://example.org/paper
+定位 v1 表 1
+批注 核对两轮的分母
+~~~
+两轮⟦平均⟧
+~~~
+
+`;
+const md =
+  fields
+    .map(
+      ([k]) =>
+        "## " +
+        k +
+        "\n" +
+        (k === "来源定位" ? "https://example.org v1 p3" : k + "内容"),
+    )
+    .join("\n") +
+  excerpt +
+  "## 附录\n";
 const p = {
   number: 2,
   headRefOid: "a".repeat(40),
@@ -41,7 +58,11 @@ const p = {
 test("空白稿只报根因，旧稿不按新模板退回", () => {
   assert.deepEqual(assess(p, tree, () => "\n").errors, ["正文为空"]);
   assert.equal(
-    assess({ ...p, createdAt: "2026-12-29" }, tree, () => "旧正文").state,
+    assess(
+      { ...p, number: 999999, createdAt: "2026-12-29" },
+      tree,
+      () => "旧正文",
+    ).state,
     "旧稿待适配",
   );
   assert.equal(assess(p, tree, () => "旧正文").state, "待修复");
@@ -67,7 +88,7 @@ test("声明只给候选，Draft 不自动拦截，缺数据和明确保留不�
     isDraft: true,
     body:
       p.headRefOid +
-      " 投稿人已核对正文附件互动分享，利益关系无，同意公开并授权 MITNC CC BY，已脱敏 GPT-6",
+      " 投稿人已核对正文附件摘抄互动分享，利益关系无，同意公开并授权 MITNC CC BY，已脱敏 GPT-6",
   };
   const route = (x) => assess({ ...q, ...x }, tree, () => md).state;
   assert.equal(route({}), "独立核查候选");
@@ -83,7 +104,7 @@ test("声明只给候选，Draft 不自动拦截，缺数据和明确保留不�
 test("评论中的代填模板、他人声明或已撤回的授权不可放行", () => {
   const body =
     p.headRefOid +
-    " 投稿人已核对正文附件互动分享，利益关系无，同意公开并授权 MITNC CC BY，已脱敏 GPT-6";
+    " 投稿人已核对正文附件摘抄互动分享，利益关系无，同意公开并授权 MITNC CC BY，已脱敏 GPT-6";
   for (const change of [
     { body: "<!-- " + body + " -->" },
     { body: "> " + body },
@@ -138,6 +159,66 @@ const makeSubmission = (source, extra = "") =>
     .map(([k]) => "## " + k + "\n" + (k === "来源定位" ? source : k + "内容"))
     .join("\n") + extra;
 
+test("摘抄过渡以在途稿件路径为界，旧 PR 增加新稿仍严格检查", () => {
+  const [number, [original]] = Object.entries(inFlight.paths).find(
+    ([, paths]) => paths.length,
+  );
+  const old = makeSubmission("https://example.org v1 p3");
+  const run = (paths, text, change = {}) =>
+    assess(
+      {
+        ...p,
+        number: Number(number),
+        files: paths.map((path) => ({ path, changeType: "ADDED" })),
+        changedFiles: paths.length,
+        ...change,
+      },
+      new Map(paths.map((path) => [path, { mode: "100644", size: 10 }])),
+      () => text,
+    );
+  // Switching to Ready or updating a head doesn't upgrade an existing manuscript.
+  const result = run([original], old, {
+    isDraft: false,
+    headRefOid: "b".repeat(40),
+  });
+  assert.equal(result.state, "旧稿待适配");
+  assert.deepEqual(result.errors, []);
+  assert.match(result.notes[0], /摘抄/);
+  assert.equal(run([original], "").state, "待修复");
+  assert.equal(run([original], "缺少八段").state, "待修复");
+  assert.equal(
+    run([original], old + excerpt.replace("⟦平均⟧", "平均")).state,
+    "待修复",
+  );
+  const mixed = run([original, path], old);
+  assert.equal(mixed.state, "待修复");
+  assert.equal(mixed.errors.length, 1);
+  assert.match(mixed.errors[0], /摘抄/);
+  assert.equal(run([path], old, { createdAt: "2026-12-28" }).state, "待修复");
+  // A previously closed PR needs manual adaptation. New PRs use the strict contract.
+  assert.equal(run([path], old, { number: 999999 }).state, "旧稿待适配");
+  assert.equal(
+    run([original], old, { number: 999999, createdAt: inFlight.capturedAt })
+      .state,
+    "待修复",
+  );
+});
+
+test("含摘抄的新版本确认需要明确覆盖摘抄，区分末条确认与补充线索", () => {
+  const body =
+    p.headRefOid +
+    " 投稿人已核对正文附件互动分享，利益关系无，同意公开并授权 MITNC CC BY，已脱敏 GPT-6";
+  const route = (body) =>
+    assess(
+      { ...p, comments: [{ author: p.author, body, url: "reply" }] },
+      tree,
+      () => md,
+    );
+  assert.equal(route(body).state, "人工分流");
+  assert.equal(route(body).followup, "reply");
+  assert.equal(route(body + " 已核对摘抄").state, "独立核查候选");
+});
+
 test("已注销账号（author: null）在批量记录与分流评估中不崩溃且不可冒充投稿人", () => {
   const ghostComment = {
     body: "**第一组** 确认 #2 aaaaaaaa",
@@ -152,7 +233,7 @@ test("已注销账号（author: null）在批量记录与分流评估中不崩�
 
   const validDeclaration =
     p.headRefOid +
-    " 投稿人已核对正文附件互动分享，利益关系无，同意公开并授权 MITNC CC BY，已脱敏 GPT-6";
+    " 投稿人已核对正文附件摘抄互动分享，利益关系无，同意公开并授权 MITNC CC BY，已脱敏 GPT-6";
   // Ghost comment carrying declaration + followup wording must neither throw nor pass as own.
   const withGhostFollowup = assess(
     {
@@ -218,7 +299,7 @@ test("batches 大小写不敏感匹配 SHA 且容忍缺失 headRefOid", () => {
 
   const upperBody =
     p.headRefOid.toUpperCase() +
-    " 投稿人已核对正文附件互动分享，利益关系无，同意公开并授权 MITNC CC BY，已脱敏 GPT-6";
+    " 投稿人已核对正文附件摘抄互动分享，利益关系无，同意公开并授权 MITNC CC BY，已脱敏 GPT-6";
   const res = assess({ ...p, body: upperBody }, tree, () => md);
   assert.equal(res.binding, "完整 SHA");
   assert.equal(res.state, "独立核查候选");
@@ -449,7 +530,7 @@ test("statusCheckRollup 容忍 null/非法项并按最新检查运行而非首�
     ...p,
     body:
       p.headRefOid +
-      " 投稿人已核对正文附件互动分享，利益关系无，同意公开并授权 MITNC CC BY，已脱敏 GPT-6",
+      " 投稿人已核对正文附件摘抄互动分享，利益关系无，同意公开并授权 MITNC CC BY，已脱敏 GPT-6",
   };
   const evalRollup = (statusCheckRollup) =>
     assess({ ...q, statusCheckRollup }, tree, () => md);
@@ -637,7 +718,7 @@ test("r.followup 仅检查清洗后的最新回复且不拦截完整的 explicit
     "https://github.com/stlin256/paper-broadside/pull/2#issuecomment-10";
   const explicitWithYiHeDui =
     p.headRefOid +
-    " 投稿人已核对正文附件互动分享，利益关系无，同意公开并授权 MITNC CC BY，已脱敏 GPT-6";
+    " 投稿人已核对正文附件摘抄互动分享，利益关系无，同意公开并授权 MITNC CC BY，已脱敏 GPT-6";
   const explicitWithQinZi = explicitWithYiHeDui.replace("已核对", "已亲自核对");
 
   // Complete explicit confirmation in a comment using "已核对" must match "已亲自核对".
@@ -839,7 +920,10 @@ test("replay --offline 在 refs/replay/<n> 缺失时不崩溃并降级为数据�
 
   git(dir, ["init", "--bare", "-q", bare]);
   git(work, ["init", "-q"]);
-  const submissionMd = makeSubmission("https://arxiv.org/abs/2406.01574 v1 p3");
+  const submissionMd = makeSubmission(
+    "https://arxiv.org/abs/2406.01574 v1 p3",
+    excerpt,
+  );
   writeFileSync(join(work, "submissions", "ok", "README.md"), submissionMd);
   git(work, ["add", "submissions/ok/README.md"]);
   git(work, ["commit", "-q", "-m", "add submission"]);
@@ -860,7 +944,7 @@ test("replay --offline 在 refs/replay/<n> 缺失时不崩溃并降级为数据�
       files: [{ path: "submissions/ok/README.md", changeType: "ADDED" }],
       body:
         okSha +
-        " 投稿人已核对正文附件互动分享，利益关系无，同意公开并授权 MITNC CC BY，已脱敏 GPT-6",
+        " 投稿人已核对正文附件摘抄互动分享，利益关系无，同意公开并授权 MITNC CC BY，已脱敏 GPT-6",
     },
     {
       ...p,

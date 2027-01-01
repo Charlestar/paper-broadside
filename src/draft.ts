@@ -106,7 +106,7 @@ export function bindDraft(form: HTMLFormElement, changed: () => void) {
       note.textContent = restoreFiles
         ? "正文已暂存。请核对之前的配图和附件是否已重新添加。"
         : hasFiles || previousFiles
-          ? "正文已暂存。刷新后需要重新添加配图和附件。"
+          ? "正文已暂存。刷新后请重新添加配图和附件并恢复框选。"
           : "正文已暂存，关闭标签页后清除。";
     } catch {
       unavailable();
@@ -144,7 +144,12 @@ export function bindDraft(form: HTMLFormElement, changed: () => void) {
     }
     if (readOk && raw !== null && raw !== undefined) {
       const kinds = [...control.options].map((o) => o.value);
-      const draft = parseSavedDraft(raw, kinds, fields.length);
+      let draft = parseSavedDraft(raw, kinds, fields.length);
+      // Older drafts predate the ninth field. Keep the original text intact.
+      if (!draft && fields.at(-1)?.name === "证据摘抄") {
+        draft = parseSavedDraft(raw, kinds, fields.length - 1);
+        draft?.body.push("");
+      }
       if (!draft) {
         try {
           storage.removeItem(key);
@@ -163,7 +168,7 @@ export function bindDraft(form: HTMLFormElement, changed: () => void) {
         fields.forEach((field, i) => (field.value = draft.body[i]));
         hasFiles = restoreFiles = draft.hasFiles;
         note.textContent = hasFiles
-          ? "正文已恢复。请重新添加配图和附件。"
+          ? "正文已恢复。请重新添加配图和附件并恢复框选。"
           : "已恢复此标签页暂存的正文。";
         changed();
       }
