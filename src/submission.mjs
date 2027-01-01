@@ -116,11 +116,18 @@ export function parseSubmission(md) {
     const index = sections.findIndex((m) => m.title === key);
     if (index <= last || sections.filter((m) => m.title === key).length !== 1)
       throw Error("请按模板顺序填写唯一的二级标题「" + key + "」");
+    // The record may contain author-defined subsections. Only the
+    // structured blocks following it delimit its Markdown.
+    const next =
+      key === "调查记录"
+        ? sections
+            .slice(index + 1)
+            .find(({ title }) =>
+              ["证据摘抄", "互动配图", "证据附件"].includes(title),
+            )
+        : sections[index + 1];
     const value = clean
-      .slice(
-        sections[index].index + sections[index].length,
-        sections[index + 1]?.index,
-      )
+      .slice(sections[index].index + sections[index].length, next?.index)
       .trim();
     if (
       !value ||

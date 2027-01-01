@@ -5,7 +5,10 @@ export function figureInput(form: HTMLFormElement, reset: () => void) {
   const picker = zone.querySelector("input")!;
   const list = zone.querySelector("ul")!;
   const notice = zone.querySelector<HTMLElement>("[role=status]")!;
-  const rows = new Map<HTMLElement, { file: File; src: string; ext: string; region: ReturnType<typeof imageRegion> }>();
+  const rows = new Map<HTMLElement, { file: File; src: string; path: string; region: ReturnType<typeof imageRegion> }>();
+  // Keep paths stable: removing an earlier image must not retarget a
+  // hand-written excerpt or investigation-record link to a different file.
+  let nextId = 1;
   let pending = 0;
   async function add(files: File[], stage = stages[0]) {
     reset();
@@ -42,7 +45,8 @@ export function figureInput(form: HTMLFormElement, reset: () => void) {
           notice.textContent = "已移除配图";
         };
         li.append(img, select, caption, remove);
-        rows.set(li, { file, src, ext, region: imageRegion(li, src, reset) });
+        const path = "evidence/figure-" + nextId++ + "." + ext;
+        rows.set(li, { file, src, path, region: imageRegion(li, src, reset) });
         list.append(li);
       } catch {
         if (src) URL.revokeObjectURL(src);
@@ -77,11 +81,14 @@ export function figureInput(form: HTMLFormElement, reset: () => void) {
   });
   return () => {
     if (pending) throw Error("配图还在加载，请稍后再生成草稿");
-    return Array.from(rows, ([li, {region, ...row}], i) => {
-      const path = "evidence/figure-" + (i + 1) + "." + row.ext;
+    return Array.from(rows, ([li, { region, ...row }]) => {
       const stage = li.querySelector("select")!.value;
-      return {...row, path, stage, caption: li.querySelector("input")!.value.trim(),
-        excerpt:region(path)};
+      return {
+        ...row,
+        stage,
+        caption: li.querySelector("input")!.value.trim(),
+        excerpt: region(row.path),
+      };
     });
   };
 }

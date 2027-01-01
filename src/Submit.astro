@@ -57,7 +57,7 @@ import RecordTools from "./RecordTools.astro";
       <label>
         <input type="checkbox" style="width:auto" /> 在此标签页暂存正文
       </label>
-      <small role="status">仅保存文字，配图和附件需重新添加。</small>
+      <small role="status">仅暂存正文和已加入的文字摘抄。刷新后请重新添加附件、图片并框选。</small>
     </div>
     {fields.map(([key, max, hint]) => (
       <div class="md:col-span-2 min-w-0"><label>
@@ -158,8 +158,7 @@ import RecordTools from "./RecordTools.astro";
   import { bindDraft } from "./draft";
   import { figureInput } from "./figure-input";
   import { excerptInput } from "./excerpt-input";
-  import { parseExcerpts } from "./excerpts.mjs";
-  import { figureSection } from "./figures.mjs";
+  import { appendEvidence, parseExcerpts } from "./excerpts.mjs";
   import { parseSubmission } from "./submission.mjs";
   import { manifest, markdown, pack } from "./bundle.mjs";
   import { gateState, levels, scanSubmission } from "./sensitive.mjs";
@@ -257,8 +256,7 @@ import RecordTools from "./RecordTools.astro";
     try {
       items = manifest([...proof.files!]);
       const photos = figures();
-      const blocks = [readExcerpts(), ...photos.map(p=>p.excerpt)].filter(Boolean);
-      text = body + (blocks.length ? "\n\n## 证据摘抄\n\n" + blocks.join("\n\n") : "") + figureSection(photos);
+      text = appendEvidence(body, readExcerpts(), photos);
       const entry = parseSubmission(text);
       const excerpts = parseExcerpts(text);
       const record = await renderRecord(entry.调查记录);
@@ -281,6 +279,7 @@ import RecordTools from "./RecordTools.astro";
       );
       error.textContent = "";
     } catch (e) {
+      if (token !== gate.currentVersion()) return;
       error.textContent = (e as Error).message;
       invalidatePreview();
       error.scrollIntoView({ block: "center" });
@@ -362,7 +361,7 @@ import RecordTools from "./RecordTools.astro";
     flex-wrap: wrap;
     margin-top: 12px;
   }
-  #pasteArea :global(img) {
+  #pasteArea :global(li > img) {
     width: 92px;
     height: 76px;
     object-fit: contain;

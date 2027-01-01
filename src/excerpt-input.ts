@@ -60,9 +60,15 @@ export function imageRegion(li: HTMLElement, src: string, changed: () => void) {
   const overlay = frame.querySelector("span")!;
   const inputs = [...panel.querySelectorAll<HTMLInputElement>("[data-coord]")];
   const stage = li.querySelector("select")!;
+  let previousStage = stage.value;
   enabled.onchange = () => {
     panel.disabled = panel.hidden = !enabled.checked;
-    if (enabled.checked) stage.value = "全程显示";
+    if (enabled.checked) {
+      previousStage = stage.value;
+      stage.value = "全程显示";
+    } else {
+      stage.value = previousStage;
+    }
     stage.disabled = enabled.checked;
   };
   function render() {

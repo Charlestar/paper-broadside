@@ -415,6 +415,21 @@ export function initReader(root: HTMLElement) {
         ...describe(file.url!),
       })),
     );
+    // Cards hydrate independently of the reader, so delegate clicks.
+    document.addEventListener("click", (event) => {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (!(event.target instanceof Element)) return;
+      const link = event.target.closest<HTMLAnchorElement>(
+        ".evidenceRecord a[data-record-file]",
+      );
+      if (!link) return;
+      const index = files.findIndex(
+        (file) =>
+          file.evidence === link.dataset.evidence &&
+          file.url === link.dataset.recordFile,
+      );
+      if (index >= 0) select(index);
+    });
     for (const link of document.querySelectorAll<HTMLAnchorElement>(
       ".openFiles",
     )) {

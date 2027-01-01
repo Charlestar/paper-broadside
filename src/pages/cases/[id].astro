@@ -23,7 +23,7 @@ export function getStaticPaths() {
 const { c, related, candidates } = Astro.props;
 const records = new Map(await Promise.all(c.evidence
   .filter(e => readers[e.id]?.调查记录)
-  .map(async e => [e.id, await renderRecord(readers[e.id].调查记录)] as const)));
+  .map(async e => [e.id, await renderRecord(readers[e.id].调查记录, e)] as const)));
 const files = c.evidence.flatMap(filesFor).map((file) => {
   const snapshot = snapshots.get(file.url);
   return {

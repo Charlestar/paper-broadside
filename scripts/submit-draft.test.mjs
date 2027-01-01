@@ -806,3 +806,24 @@ test("证据卡保留调查记录 HTML 与摘抄，摘抄不依赖互动步骤�
   assert(evidenceSource.includes("className=\"evidenceRecord\""));
   assert.match(evidenceSource, /excerpts\.map\(\(item, i\) =>\s*\n?\s*<Excerpt/);
 });
+
+test("旧版八段暂存内容完整恢复，再编辑时保存独立的摘抄字段", () => {
+  const body = Array.from({length: 8}, (_, i) => "原稿" + i);
+  const fx = createDraftFixture({fieldValues: Array(9).fill("")});
+  fx.fields[8].name = "证据摘抄";
+  const mem = makeMemoryStorage({
+    [fx.key]: JSON.stringify({kind:"新主张", ref:"论文", body}),
+  });
+  withGlobals({
+    document: { value: fx.documentMock, writable:true },
+    location: { value: fx.locationMock, writable:true },
+    sessionStorage: { value: mem.storage, writable:true },
+    MutationObserver: { value: undefined, writable:true },
+  }, () => {
+    bindDraft(fx.form, () => {});
+    assert.deepEqual(fx.fields.map(f=>f.value), [...body,""]);
+    fx.fields[8].value = "### 原文 · 文本";
+    fx.form.dispatch("input", {target:fx.fields[8]});
+    assert.deepEqual(JSON.parse(mem.map.get(fx.key)).body, [...body,fx.fields[8].value]);
+  });
+});
