@@ -38,6 +38,21 @@ export async function candidates(q) {
   };
 }
 const pageSize = 100;
+function extractResults(r, source) {
+  if (!r || typeof r !== "object" || Array.isArray(r)) {
+    throw Error("响应格式错误");
+  }
+  const raw =
+    source === "OpenAlex"
+      ? r.results
+      : r.resultList &&
+          typeof r.resultList === "object" &&
+          !Array.isArray(r.resultList)
+        ? r.resultList.result
+        : null;
+  if (!Array.isArray(raw)) throw Error("响应格式错误");
+  return raw;
+}
 async function paged(id, source) {
   const papers = [];
   let cursor = "*",
@@ -59,22 +74,23 @@ async function paged(id, source) {
             mark +
             "&select=id,title,publication_year,doi",
         );
-        const results = Array.isArray(r?.results) ? r.results : [];
+        const results = extractResults(r, source);
         fetched += results.length;
         for (const w of results) {
           if (!w || typeof w !== "object") continue;
           papers.push(paper(w.title, w.publication_year, w.doi, null, w.id));
         }
+        const total = Number.isFinite(r.meta?.count) ? r.meta.count : null;
         const next =
-          typeof r?.meta?.next_cursor === "string" ? r.meta.next_cursor : "";
+          typeof r.meta?.next_cursor === "string" ? r.meta.next_cursor : "";
         if (!results.length) {
+          if (total !== null && total > fetched) {
+            throw Error(`分页提前结束，仅获取 ${fetched}/${total} 条`);
+          }
           cursor = null;
         } else if (next) {
           cursor = next;
-        } else if (
-          typeof r?.meta?.count === "number" &&
-          r.meta.count > fetched
-        ) {
+        } else if (total !== null && total > fetched) {
           throw Error("缺少下一页游标");
         } else {
           cursor = null;
@@ -88,9 +104,7 @@ async function paged(id, source) {
             "&cursorMark=" +
             mark,
         );
-        const results = Array.isArray(r?.resultList?.result)
-          ? r.resultList.result
-          : [];
+        const results = extractResults(r, source);
         fetched += results.length;
         for (const w of results) {
           if (!w || typeof w !== "object") continue;
@@ -106,18 +120,22 @@ async function paged(id, source) {
             ),
           );
         }
+        const total = Number.isFinite(r.hitCount) ? r.hitCount : null;
         const next =
-          typeof r?.nextCursorMark === "string" ? r.nextCursorMark : "";
-        if (
-          !results.length ||
-          (typeof r?.hitCount === "number" && fetched >= r.hitCount)
-        ) {
+          typeof r.nextCursorMark === "string" ? r.nextCursorMark : "";
+        if (!results.length || (total !== null && fetched >= total)) {
           cursor = null;
         } else if (!next) {
-          if (typeof r?.hitCount === "number" && r.hitCount > fetched)
-            throw Error("缺少下一页游标");
+          if (total !== null && total > fetched) throw Error("缺少下一页游标");
           cursor = null;
-        } else if (next === cursor && results.length < pageSize) {
+        } else if (
+          next === cursor &&
+          cursor !== "*" &&
+          results.length < pageSize
+        ) {
+          if (total !== null && total > fetched) {
+            throw Error(`分页提前结束，仅获取 ${fetched}/${total} 条`);
+          }
           cursor = null;
         } else {
           cursor = next;

@@ -575,7 +575,7 @@ test("arxivVersion 解码百分号编码的 arXiv URL，拒绝畸形编码并打
   assert.equal(diff?.cited[0].version, "v2");
 });
 
-test("OpenAlex 与 Europe PMC 分页容忍空项、检测缺失游标并区分终页回显与真停滞", async () => {
+test("OpenAlex 与 Europe PMC 分页容忍空项、校验响应格式、检测缺失游标并暴露提前结束与停滞", async () => {
   const originalFetch = globalThis.fetch;
   const orcidId = "0000-0002-1825-0097";
   async function runPagedScenario({ openAlex, epmc }) {
@@ -665,13 +665,55 @@ test("OpenAlex 与 Europe PMC 分页容忍空项、检测缺失游标并区分�
     assert.equal(truncated["Europe PMC"].error, "缺少下一页游标");
     assert.equal(truncated["Europe PMC"].papers.length, 1);
 
-    // 3) Europe PMC Solr terminal cursor echo on a partial page (< 100) terminates cleanly despite hitCount skew.
-    const partialEcho = await runPagedScenario({
+    // 3) Complete multi-page fetches finish with error === "" (including Europe PMC final-page echo when fetched >= hitCount).
+    const completeMultiPage = await runPagedScenario({
       openAlex: (c) =>
         c === "*"
           ? {
               meta: { count: 2, next_cursor: "oa-2" },
               results: [{ title: "OA Page 1", publication_year: 2024 }],
+            }
+          : c === "oa-2"
+            ? {
+                meta: { count: 2, next_cursor: "oa-3" },
+                results: [{ title: "OA Page 2", publication_year: 2023 }],
+              }
+            : { meta: { count: 2, next_cursor: null }, results: [] },
+      epmc: (c) =>
+        c === "*"
+          ? {
+              hitCount: 150,
+              nextCursorMark: "epmc-2",
+              resultList: {
+                result: Array.from({ length: 100 }, (_, i) => ({
+                  title: "EPMC Full 1-" + i,
+                  pubYear: "2024",
+                })),
+              },
+            }
+          : {
+              hitCount: 150,
+              nextCursorMark: "epmc-2",
+              resultList: {
+                result: Array.from({ length: 50 }, (_, i) => ({
+                  title: "EPMC Full 2-" + i,
+                  pubYear: "2023",
+                })),
+              },
+            },
+    });
+    assert.equal(completeMultiPage.OpenAlex.error, "");
+    assert.equal(completeMultiPage.OpenAlex.papers.length, 2);
+    assert.equal(completeMultiPage["Europe PMC"].error, "");
+    assert.equal(completeMultiPage["Europe PMC"].papers.length, 150);
+
+    // 4) Partial final page with count skew (Europe PMC cursor echo on cursor !== "*", or OpenAlex early empty page) preserves papers AND reports a visible incomplete warning.
+    const partialSkew = await runPagedScenario({
+      openAlex: (c) =>
+        c === "*"
+          ? {
+              meta: { count: 2, next_cursor: "oa-2" },
+              results: [{ title: "OA Skew 1", publication_year: 2024 }],
             }
           : { meta: { count: 2, next_cursor: null }, results: [] },
       epmc: (c) =>
@@ -697,12 +739,33 @@ test("OpenAlex 与 Europe PMC 分页容忍空项、检测缺失游标并区分�
               },
             },
     });
-    assert.equal(partialEcho.OpenAlex.error, "");
-    assert.equal(partialEcho.OpenAlex.papers.length, 1);
-    assert.equal(partialEcho["Europe PMC"].error, "");
-    assert.equal(partialEcho["Europe PMC"].papers.length, 148);
+    assert.equal(partialSkew.OpenAlex.papers.length, 1);
+    assert.equal(partialSkew.OpenAlex.error, "分页提前结束，仅获取 1/2 条");
+    assert.equal(partialSkew["Europe PMC"].papers.length, 148);
+    assert.equal(
+      partialSkew["Europe PMC"].error,
+      "分页提前结束，仅获取 148/150 条",
+    );
 
-    // 4) Full-page cursor echo on Europe PMC and cursor echo on OpenAlex still report 分页停滞.
+    // 5) Europe PMC first-request echo of "*" with hitCount: 250 and 1 item reports 分页停滞 instead of silent success.
+    const firstPageEcho = await runPagedScenario({
+      openAlex: () => ({ results: [], meta: { count: 0, next_cursor: null } }),
+      epmc: () => ({
+        hitCount: 250,
+        nextCursorMark: "*",
+        resultList: {
+          result: [{ title: "EPMC First Echo", pubYear: "2024" }],
+        },
+      }),
+    });
+    assert.equal(firstPageEcho["Europe PMC"].error, "分页停滞");
+    assert.equal(firstPageEcho["Europe PMC"].papers.length, 1);
+    assert.equal(
+      firstPageEcho["Europe PMC"].papers[0].title,
+      "EPMC First Echo",
+    );
+
+    // 6) Full-page cursor echo on Europe PMC and cursor echo on OpenAlex report 分页停滞.
     const fullPageStagnation = await runPagedScenario({
       openAlex: () => ({
         meta: { count: 10, next_cursor: "*" },
@@ -723,7 +786,7 @@ test("OpenAlex 与 Europe PMC 分页容忍空项、检测缺失游标并区分�
     assert.equal(fullPageStagnation["Europe PMC"].error, "分页停滞");
     assert.equal(fullPageStagnation["Europe PMC"].papers.length, 100);
 
-    // 5) Europe PMC multi-step cursor cycle (* -> c2 -> *) on partial pages still reports 分页停滞.
+    // 7) Europe PMC multi-step cursor cycle (* -> c2 -> *) on partial pages reports 分页停滞.
     const cycle = await runPagedScenario({
       openAlex: () => ({ results: [], meta: { count: 0, next_cursor: null } }),
       epmc: (c) =>
@@ -741,6 +804,52 @@ test("OpenAlex 与 Europe PMC 分页容忍空项、检测缺失游标并区分�
     });
     assert.equal(cycle["Europe PMC"].error, "分页停滞");
     assert.equal(cycle["Europe PMC"].papers.length, 2);
+
+    // 8) Malformed non-array results / resultList.result on page 2 preserve page 1 papers and report 响应格式错误.
+    for (const [badOa, badEpmc] of [
+      [
+        { meta: { count: 2 }, results: { title: "B" } },
+        { hitCount: 2, resultList: { result: { title: "B" } } },
+      ],
+      [
+        { meta: { count: 2 }, results: null },
+        { hitCount: 2, resultList: { result: null } },
+      ],
+      [null, { hitCount: 2, resultList: "bad" }],
+      [[], null],
+    ]) {
+      const malformed = await runPagedScenario({
+        openAlex: (c) =>
+          c === "*"
+            ? {
+                meta: { count: 2, next_cursor: "2" },
+                results: [
+                  {
+                    id: "https://openalex.org/W1",
+                    title: "OA Page 1",
+                    publication_year: 2024,
+                  },
+                ],
+              }
+            : badOa,
+        epmc: (c) =>
+          c === "*"
+            ? {
+                hitCount: 2,
+                nextCursorMark: "2",
+                resultList: {
+                  result: [{ title: "EPMC Page 1", pubYear: "2024" }],
+                },
+              }
+            : badEpmc,
+      });
+      assert.equal(malformed.OpenAlex.papers.length, 1);
+      assert.equal(malformed.OpenAlex.papers[0].title, "OA Page 1");
+      assert.equal(malformed.OpenAlex.error, "响应格式错误");
+      assert.equal(malformed["Europe PMC"].papers.length, 1);
+      assert.equal(malformed["Europe PMC"].papers[0].title, "EPMC Page 1");
+      assert.equal(malformed["Europe PMC"].error, "响应格式错误");
+    }
   } finally {
     globalThis.fetch = originalFetch;
   }
