@@ -102,6 +102,15 @@ def fetch(rel: str, dest: Path) -> None:
 def load_repo_evaluator(repo: Path):
     import openpyxl  # noqa: F401  (imported here to keep openpyxl requirement explicit)
 
+    # Stub unrelated third-party imports used at module import time by the
+    # upstream files (excel_read_file.py imports fire; evaluate.py imports
+    # icalendar and pytz). None of those functions are called in this audit.
+    fire_mod = types.ModuleType("fire")
+    fire_mod.Fire = lambda *args, **kwargs: None
+    sys.modules["fire"] = fire_mod
+    sys.modules["icalendar"] = types.ModuleType("icalendar")
+    sys.modules["pytz"] = types.ModuleType("pytz")
+
     # Stub the package tree so the original utils/evaluate.py can be imported
     # without importing unrelated app dependencies (OCR, pdf, word, ...).
     apps = types.ModuleType("apps")

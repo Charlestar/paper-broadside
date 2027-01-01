@@ -49,7 +49,7 @@ https://arxiv.org/abs/2407.19056v1 论文 §4.3、表 6；代码 https://github.
 3. **正常对照与最小反例（本机实测）**
    - 正常值：把任务 1-5 的 (21,2) 设为 98，`evaluate_excel_cell_value` 返回 True。
    - 错误值：设为 980，读取出的 token 是 `(21, 2): 980`，函数仍返回 True；设为 98.5 也返回 True；设为 99 返回 False。完整配置（任务 1-5/subtasks/0.json 只有一个评估条目）因此会把 980 或 98.5 判为通过。
-   - 字符串对照：任务 1-6/subtasks/1.json 要求表头 `Attendance`、第 2–5 行值为 `Y`。把 5 个单元格都写成 `Yes` 后，两条评估条目都返回 True；写成 `No` 返回 False。
+   - 字符串对照：任务 1-6/subtasks/1.json 要求表头 `Attendance`、第 2–6 行值为 `Y`。把第 2–6 行这 5 个单元格都写成 `Yes` 后，两条评估条目都返回 True；写成 `No` 返回 False。
    - `audit.py` 使用固定提交的 `utils/evaluate.py` 原函数和 `excel_read_file.py` 原读取器，未改写判分逻辑；仅用标准库桩隔离无关的 OCR/PDF/Word 依赖导入，并把 xlsx 复制到临时目录后改值。
 
 4. **影响范围的静态扫描与重放**
@@ -74,4 +74,8 @@ https://arxiv.org/abs/2407.19056v1 论文 §4.3、表 6；代码 https://github.
 
 ### AI 参与与利益关系
 
-本稿由 AI 助手（豆包工作模式 / Doubao Work 当前会话模型）辅助检索论文与仓库、定位代码路径、构造最小 xlsx 对照、编写并运行复核脚本、在本地浏览器操作互动卡并起草全文；使用的工具包括 GitHub CLI、Python 3.12 + openpyxl 3.1.5、Node/Astro 本地预览与 Playwright 驱动的 Chromium。底层模型版本号未在本环境提供。AI 不是作者，未联系论文作者或维护者、无利益关系。操作者尚未核对本稿；本稿留在本地，待操作者核对后按仓库规则决定是否提交 Draft PR。
+本稿由 AI 助手（豆包工作模式 / Doubao Work 当前会话模型）辅助检索论文与仓库、定位代码路径、构造最小 xlsx 对照、编写并运行复核脚本、在本地浏览器操作互动卡并起草全文；使用的工具包括 GitHub CLI、Python 3.12 + openpyxl 3.1.5、Node/Astro 本地预览与 Playwright 驱动的 Chromium。底层模型版本号未在本环境提供。AI 不是作者，未联系论文作者或维护者、无利益关系。操作者已于 2027-01-01 核对本稿并回复“全部确认”，同意公开、按 MITNC-1.0 / CC BY 4.0 授权并沿用第三方原许可；对应提交与确认记录见 PR 正文。
+
+### 修订记录
+
+2027-01-01 按维护者复核意见修订：把任务 1-6 的行号改为第 2–6 行；更新操作者确认状态表述；为 `audit.py` 增加 `fire`、`icalendar`、`pytz` 的空桩，使其在仅安装 `openpyxl` 的干净环境也能运行。三件附件中的互动记录与复制证据卡未变（卡片正文七段未改），沿用原确认。
