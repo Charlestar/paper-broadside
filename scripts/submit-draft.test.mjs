@@ -101,6 +101,7 @@ function createDraftFixture({
         return control;
       if (sel === '[name="ref"]' || sel === 'input[name="ref"]')
         return refInput;
+      if (sel === "#draft-option input") return enable;
       if (sel === "#proof") return proof;
       if (sel === "#pasteArea li") return pasteItemCount > 0 ? {} : null;
       if (sel === "#pasteArea ul") return pasteList;
@@ -817,13 +818,254 @@ test("draft.ts 与 URL 预设页联用：键名独立稳定、刷新不覆盖未
       },
       () => {
         const defaults = applySubmitPresets(fx.form, search);
-        assert.equal(fx.control.value, "反证");
+        assert.deepEqual(
+          { kind: defaults.kind, ref: defaults.ref },
+          { kind: "反证", ref: "PIR-2026-000001" },
+        );
+        assert.equal(fx.control.value, "新主张");
         bindDraft(fx.form, () => {}, defaults);
         assert.equal(fx.enable.checked, true);
         assert.equal(fx.control.value, "新主张");
         assert.equal(fx.refInput.value, "PIR-2026-000001");
       },
     );
+  }
+});
+
+test("applySubmitPresets 在表单存在任意历史恢复痕迹时整体跳过预设覆盖，仅在全新空白访问时预填", () => {
+  const search = "?type=反证&case=PIR-2026-000001";
+  const presetKey =
+    "pb:tab-draft:v1:" +
+    JSON.stringify(["/paper-broadside/contribute/", "反证", "PIR-2026-000001"]);
+
+  function runInit(fixtureOpts, initialStorage = {}) {
+    const fx = createDraftFixture(fixtureOpts);
+    const mem = makeMemoryStorage(initialStorage);
+    let changedCalls = 0;
+    let defaults;
+    withGlobals(
+      {
+        document: { value: fx.documentMock, writable: true },
+        location: { value: fx.locationMock, writable: true },
+        sessionStorage: { value: mem.storage, writable: true },
+        MutationObserver: { value: undefined, writable: true },
+      },
+      () => {
+        defaults = applySubmitPresets(fx.form, search);
+        bindDraft(
+          fx.form,
+          () => {
+            changedCalls += 1;
+          },
+          defaults,
+        );
+      },
+    );
+    return { fx, mem, defaults, changedCalls };
+  }
+
+  // 1) 全新空白访问：同时预填 kind 与 ref；若有暂存则正常恢复
+  {
+    const { fx, defaults, changedCalls } = runInit({});
+    assert.deepEqual(
+      { kind: defaults.kind, ref: defaults.ref },
+      { kind: "反证", ref: "PIR-2026-000001" },
+    );
+    assert.equal(fx.control.value, "反证");
+    assert.equal(fx.refInput.value, "PIR-2026-000001");
+    assert.equal(fx.enable.checked, false);
+    assert.equal(changedCalls, 0);
+  }
+  {
+    const saved = JSON.stringify({
+      kind: "支持",
+      ref: "PIR-2026-000002",
+      body: ["旧标题", "旧正文"],
+      hasFiles: true,
+    });
+    const { fx, changedCalls } = runInit({}, { [presetKey]: saved });
+    assert.equal(fx.enable.checked, true);
+    assert.equal(fx.control.value, "支持");
+    assert.equal(fx.refInput.value, "PIR-2026-000002");
+    assert.deepEqual(
+      fx.fields.map((f) => f.value),
+      ["旧标题", "旧正文"],
+    );
+    assert.equal(changedCalls, 1);
+  }
+
+  // 2) Case A：恢复了 kind="支持" 且用户清空 ref=""（HTML 默认值）+ 标题已填
+  {
+    const { fx, defaults, changedCalls } = runInit({
+      kind: "支持",
+      ref: "",
+      fieldValues: ["未保存标题", ""],
+    });
+    assert.deepEqual(
+      { kind: defaults.kind, ref: defaults.ref },
+      { kind: "反证", ref: "PIR-2026-000001" },
+    );
+    assert.equal(fx.control.value, "支持");
+    assert.equal(fx.refInput.value, "");
+    assert.deepEqual(
+      fx.fields.map((f) => f.value),
+      ["未保存标题", ""],
+    );
+    assert.equal(changedCalls, 0);
+  }
+  // Case A + 已有暂存（即使暂存 kind 也为 "支持" 且正文一致或为空，清空后的 ref="" 仍受保护）
+  {
+    const saved = JSON.stringify({
+      kind: "支持",
+      ref: "PIR-2026-000002",
+      body: ["旧标题", "旧正文"],
+      hasFiles: true,
+    });
+    for (const fieldValues of [
+      ["未保存标题", ""],
+      ["旧标题", "旧正文"],
+      ["", ""],
+    ]) {
+      const { fx, mem, changedCalls } = runInit(
+        { kind: "支持", ref: "", fieldValues },
+        { [presetKey]: saved },
+      );
+      assert.equal(fx.control.value, "支持");
+      assert.equal(fx.refInput.value, "");
+      assert.deepEqual(
+        fx.fields.map((f) => f.value),
+        fieldValues,
+      );
+      assert.equal(fx.enable.checked, false);
+      assert.equal(changedCalls, 0);
+      assert.equal(mem.map.get(presetKey), saved);
+    }
+  }
+
+  // 3) Case B：用户将 kind 改回 "新主张"（HTML 默认值）且恢复了 ref="PIR-2026-000002" + 标题已填
+  {
+    const { fx, defaults, changedCalls } = runInit({
+      kind: "新主张",
+      ref: "PIR-2026-000002",
+      fieldValues: ["未保存标题", ""],
+    });
+    assert.deepEqual(
+      { kind: defaults.kind, ref: defaults.ref },
+      { kind: "反证", ref: "PIR-2026-000001" },
+    );
+    assert.equal(fx.control.value, "新主张");
+    assert.equal(fx.refInput.value, "PIR-2026-000002");
+    assert.deepEqual(
+      fx.fields.map((f) => f.value),
+      ["未保存标题", ""],
+    );
+    assert.equal(changedCalls, 0);
+  }
+  // Case B + 已有暂存（即使暂存 ref 也为 "PIR-2026-000002" 且正文一致或为空，改回的 kind="新主张" 仍受保护）
+  {
+    const saved = JSON.stringify({
+      kind: "反证",
+      ref: "PIR-2026-000002",
+      body: ["旧标题", "旧正文"],
+      hasFiles: true,
+    });
+    for (const fieldValues of [
+      ["未保存标题", ""],
+      ["旧标题", "旧正文"],
+      ["", ""],
+    ]) {
+      const { fx, mem, changedCalls } = runInit(
+        { kind: "新主张", ref: "PIR-2026-000002", fieldValues },
+        { [presetKey]: saved },
+      );
+      assert.equal(fx.control.value, "新主张");
+      assert.equal(fx.refInput.value, "PIR-2026-000002");
+      assert.deepEqual(
+        fx.fields.map((f) => f.value),
+        fieldValues,
+      );
+      assert.equal(fx.enable.checked, false);
+      assert.equal(changedCalls, 0);
+      assert.equal(mem.map.get(presetKey), saved);
+    }
+  }
+
+  // 4) 对照组：kind="支持" + ref="PIR-2026-000002" + 标题已填，均保留
+  {
+    const { fx, defaults } = runInit({
+      kind: "支持",
+      ref: "PIR-2026-000002",
+      fieldValues: ["未保存标题", ""],
+    });
+    assert.deepEqual(
+      { kind: defaults.kind, ref: defaults.ref },
+      { kind: "反证", ref: "PIR-2026-000001" },
+    );
+    assert.equal(fx.control.value, "支持");
+    assert.equal(fx.refInput.value, "PIR-2026-000002");
+    assert.equal(fx.fields[0].value, "未保存标题");
+  }
+
+  // 5) 仅标题存在编辑（kind="新主张"、ref="" 均处于 HTML 默认值）：不得覆盖任一预设字段
+  {
+    const { fx, defaults } = runInit({
+      kind: "新主张",
+      ref: "",
+      fieldValues: ["未保存标题", ""],
+    });
+    assert.deepEqual(
+      { kind: defaults.kind, ref: defaults.ref },
+      { kind: "反证", ref: "PIR-2026-000001" },
+    );
+    assert.equal(fx.control.value, "新主张");
+    assert.equal(fx.refInput.value, "");
+    assert.equal(fx.fields[0].value, "未保存标题");
+  }
+  {
+    const saved = JSON.stringify({
+      kind: "反证",
+      ref: "PIR-2026-000001",
+      body: ["旧标题", "旧正文"],
+      hasFiles: true,
+    });
+    const { fx, mem, changedCalls } = runInit(
+      { kind: "新主张", ref: "", fieldValues: ["旧标题", "旧正文"] },
+      { [presetKey]: saved },
+    );
+    assert.equal(fx.control.value, "新主张");
+    assert.equal(fx.refInput.value, "");
+    assert.equal(fx.enable.checked, false);
+    assert.equal(changedCalls, 0);
+    assert.equal(mem.map.get(presetKey), saved);
+  }
+
+  // 6) 仅暂存复选框被浏览器恢复为勾选（kind/ref/正文均处 HTML 默认值）
+  {
+    const { fx } = runInit({
+      kind: "新主张",
+      ref: "",
+      fieldValues: ["", ""],
+      enableChecked: true,
+    });
+    assert.equal(fx.control.value, "新主张");
+    assert.equal(fx.refInput.value, "");
+    assert.equal(fx.enable.checked, false);
+  }
+  {
+    const saved = JSON.stringify({
+      kind: "新主张",
+      ref: "",
+      body: ["", ""],
+      hasFiles: false,
+    });
+    const { fx, changedCalls } = runInit(
+      { kind: "新主张", ref: "", fieldValues: ["", ""], enableChecked: true },
+      { [presetKey]: saved },
+    );
+    assert.equal(fx.control.value, "新主张");
+    assert.equal(fx.refInput.value, "");
+    assert.equal(fx.enable.checked, true);
+    assert.equal(changedCalls, 1);
   }
 });
 

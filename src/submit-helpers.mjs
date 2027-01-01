@@ -10,6 +10,26 @@ function defaultSelectValue(sel) {
   return selected?.value ?? "";
 }
 
+function hasRestoredFormState(form, sel, defaultKind, refInput, defaultRef) {
+  if (sel && sel.value !== defaultKind) return true;
+  if (refInput && refInput.value !== defaultRef) return true;
+  const fields =
+    typeof form.querySelectorAll === "function"
+      ? [...form.querySelectorAll("textarea[name]")]
+      : [];
+  if (fields.some((field) => field.value !== (field.defaultValue ?? ""))) {
+    return true;
+  }
+  const draftToggle = form.querySelector("#draft-option input");
+  if (
+    draftToggle &&
+    Boolean(draftToggle.checked) !== Boolean(draftToggle.defaultChecked)
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export function applySubmitPresets(form, search) {
   const params = new URLSearchParams(search);
   const sel = form.querySelector('select[name="kind"]');
@@ -21,9 +41,6 @@ export function applySubmitPresets(form, search) {
     sel && preset && [...sel.options].some((o) => o.value === preset)
       ? preset
       : defaultKind;
-  if (sel && kind !== defaultKind && sel.value === defaultKind) {
-    sel.value = kind;
-  }
   const paper = params.get("paper");
   const caseId = params.get("case");
   const ref = refInput
@@ -31,8 +48,13 @@ export function applySubmitPresets(form, search) {
       ? caseId
       : paper || defaultRef
     : "";
-  if (refInput && ref !== defaultRef && refInput.value === defaultRef) {
-    refInput.value = ref;
+  if (!hasRestoredFormState(form, sel, defaultKind, refInput, defaultRef)) {
+    if (sel && kind !== defaultKind) {
+      sel.value = kind;
+    }
+    if (refInput && ref !== defaultRef) {
+      refInput.value = ref;
+    }
   }
   return { sel, refInput, kind, ref };
 }
