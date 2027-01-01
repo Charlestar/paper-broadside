@@ -150,6 +150,7 @@ Paper Broadside is a community-maintained evidence registry for AI research. Exp
   <a href="https://github.com/Brandenburg-maker"><img src="https://avatars.githubusercontent.com/u/246817450?s=144" width="56" height="56" alt="@Brandenburg-maker" title="@Brandenburg-maker" /></a>
   <a href="https://github.com/Bryce-border"><img src="https://avatars.githubusercontent.com/u/195774296?s=144" width="56" height="56" alt="@Bryce-border" title="@Bryce-border" /></a>
   <a href="https://github.com/Cadenana"><img src="https://avatars.githubusercontent.com/u/128115160?s=144" width="56" height="56" alt="@Cadenana" title="@Cadenana" /></a>
+  <a href="https://github.com/Canscx"><img src="https://avatars.githubusercontent.com/u/36366115?s=144" width="56" height="56" alt="@Canscx" title="@Canscx" /></a>
   <a href="https://github.com/Charlestar"><img src="https://avatars.githubusercontent.com/u/46734020?s=144" width="56" height="56" alt="@Charlestar" title="@Charlestar" /></a>
   <a href="https://github.com/chy123chy"><img src="https://avatars.githubusercontent.com/u/31273652?s=144" width="56" height="56" alt="@chy123chy" title="@chy123chy" /></a>
   <a href="https://github.com/ConflagrationJ"><img src="https://avatars.githubusercontent.com/u/104431972?s=144" width="56" height="56" alt="@ConflagrationJ" title="@ConflagrationJ" /></a>
