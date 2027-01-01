@@ -1,4 +1,5 @@
 import { decodeTextBytes, maxTextBytes } from "./attachments.mjs";
+import { decorate } from "./record.mjs";
 
 export async function readText(file, signal) {
   if (file.local) {
@@ -49,6 +50,21 @@ export async function renderMarkdown(text) {
     html: false,
     highlight: syntax?.highlight,
   }).disable("image");
+  return decorate(md).render(text);
+}
+
+export async function renderRecord(text) {
+  const { default: MarkdownIt } = await import("markdown-it");
+  const md = decorate(new MarkdownIt({ html:false }).disable("image"));
+  md.validateLink = href => /^https:\/\//i.test(href) && URL.canParse(href)
+    && !new URL(href).username && !new URL(href).password;
+  md.renderer.rules.heading_open = () => "<h3>";
+  md.renderer.rules.heading_close = () => "</h3>\n";
+  md.renderer.rules.link_open = (tokens,i,opts,_,renderer) => {
+    tokens[i].attrSet("rel","noopener noreferrer");
+    tokens[i].attrSet("target","_blank");
+    return renderer.renderToken(tokens,i,opts);
+  };
   return md.render(text);
 }
 

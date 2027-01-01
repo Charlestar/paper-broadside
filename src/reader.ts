@@ -1,3 +1,4 @@
+import "./record.css";
 import {
   describe,
   fileType,
@@ -167,7 +168,7 @@ export function initReader(root: HTMLElement) {
   function show(node: HTMLElement) {
     body.replaceChildren(node);
     body.scrollTo(0, 0);
-    const mark = node.querySelector("mark");
+    const mark = node.querySelector("pre > mark");
     if (mark)
       body.scrollTop =
         mark.getBoundingClientRect().top -

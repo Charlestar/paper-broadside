@@ -22,7 +22,7 @@ const md = fields
       "\n" +
       (k === "来源定位" ? "https://example.org v1 p3" : k + "内容"),
   )
-  .join("\n");
+  .join("\n") + "\n\n## 证据摘抄\n\n### 原文 · 文本\n来源 https://example.org/paper\n定位 v1 表 1\n批注 核对两轮的分母\n~~~\n两轮⟦平均⟧\n~~~\n\n" + "## 附录\n";
 const p = {
   number: 2,
   headRefOid: "a".repeat(40),
@@ -67,7 +67,7 @@ test("声明只给候选，Draft 不自动拦截，缺数据和明确保留不�
     isDraft: true,
     body:
       p.headRefOid +
-      " 投稿人已核对正文附件互动分享，利益关系无，同意公开并授权 MITNC CC BY，已脱敏 GPT-6",
+      " 投稿人已核对正文附件摘抄互动分享，利益关系无，同意公开并授权 MITNC CC BY，已脱敏 GPT-6",
   };
   const route = (x) => assess({ ...q, ...x }, tree, () => md).state;
   assert.equal(route({}), "独立核查候选");
@@ -83,7 +83,7 @@ test("声明只给候选，Draft 不自动拦截，缺数据和明确保留不�
 test("评论中的代填模板、他人声明或已撤回的授权不可放行", () => {
   const body =
     p.headRefOid +
-    " 投稿人已核对正文附件互动分享，利益关系无，同意公开并授权 MITNC CC BY，已脱敏 GPT-6";
+    " 投稿人已核对正文附件摘抄互动分享，利益关系无，同意公开并授权 MITNC CC BY，已脱敏 GPT-6";
   for (const change of [
     { body: "<!-- " + body + " -->" },
     { body: "> " + body },
@@ -152,7 +152,7 @@ test("已注销账号（author: null）在批量记录与分流评估中不崩�
 
   const validDeclaration =
     p.headRefOid +
-    " 投稿人已核对正文附件互动分享，利益关系无，同意公开并授权 MITNC CC BY，已脱敏 GPT-6";
+    " 投稿人已核对正文附件摘抄互动分享，利益关系无，同意公开并授权 MITNC CC BY，已脱敏 GPT-6";
   // Ghost comment carrying declaration + followup wording must neither throw nor pass as own.
   const withGhostFollowup = assess(
     {
@@ -218,7 +218,7 @@ test("batches 大小写不敏感匹配 SHA 且容忍缺失 headRefOid", () => {
 
   const upperBody =
     p.headRefOid.toUpperCase() +
-    " 投稿人已核对正文附件互动分享，利益关系无，同意公开并授权 MITNC CC BY，已脱敏 GPT-6";
+    " 投稿人已核对正文附件摘抄互动分享，利益关系无，同意公开并授权 MITNC CC BY，已脱敏 GPT-6";
   const res = assess({ ...p, body: upperBody }, tree, () => md);
   assert.equal(res.binding, "完整 SHA");
   assert.equal(res.state, "独立核查候选");

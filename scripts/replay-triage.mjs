@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { posix, join } from "node:path";
 import { parseSections, parseSubmission } from "../src/submission.mjs";
 import { parseFigures } from "../src/figures.mjs";
+import { parseExcerpts } from "../src/excerpts.mjs";
 import {
   arxivFromDoi,
   arxivVersion,
@@ -170,7 +171,7 @@ export function inspect(md, path, tree, legacy) {
   if (!md.trim()) return { errors: ["正文为空"], notes };
   try {
     parseSubmission(md);
-    parseFigures(md);
+    parseExcerpts(md, parseFigures(md));
   } catch (e) {
     (legacy ? notes : errors).push((legacy ? "旧稿待适配 · " : "") + e.message);
   }
@@ -434,7 +435,7 @@ export function assess(p, tree, read, batch) {
   const explicit = cleaned.some(
     (c) =>
       shaIn(c.body, sha) &&
-      ["正文", "附件", "互动", "分享", "利益", "MITNC", "CC BY", "脱敏"].every(
+      ["正文", "附件", "摘抄", "互动", "分享", "利益", "MITNC", "CC BY", "脱敏"].every(
         (k) => c.body.includes(k),
       ) &&
       /(?:本人|投稿人|操作者).{0,35}已(?:亲自)?核对/.test(c.body) &&

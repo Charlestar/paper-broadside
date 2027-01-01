@@ -144,7 +144,12 @@ export function bindDraft(form: HTMLFormElement, changed: () => void) {
     }
     if (readOk && raw !== null && raw !== undefined) {
       const kinds = [...control.options].map((o) => o.value);
-      const draft = parseSavedDraft(raw, kinds, fields.length);
+      let draft = parseSavedDraft(raw, kinds, fields.length);
+      // The optional excerpt text was appended to the original eight fields.
+      if (!draft && fields.at(-1)?.name === "证据摘抄") {
+        draft = parseSavedDraft(raw, kinds, fields.length - 1);
+        draft?.body.push("");
+      }
       if (!draft) {
         try {
           storage.removeItem(key);

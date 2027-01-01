@@ -148,7 +148,7 @@ export function parseSubmission(md) {
   return result;
 }
 export function evidenceSpec(entry, attribution = "") {
-  const { 调查记录, images = [], ...copy } = entry;
+  const { 调查记录, editorial, images = [], ...copy } = entry;
   return {
     root: "evidence",
     state: { step: 0 },
