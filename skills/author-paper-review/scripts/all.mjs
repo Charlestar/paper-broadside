@@ -37,9 +37,11 @@ export async function candidates(q) {
     ),
   };
 }
+const pageSize = 100;
 async function paged(id, source) {
   const papers = [];
   let cursor = "*",
+    fetched = 0,
     error = "";
   const seen = new Set();
   try {
@@ -51,23 +53,47 @@ async function paged(id, source) {
         const r = await json(
           "https://api.openalex.org/works?filter=author.orcid:" +
             id +
-            "&per_page=100&cursor=" +
+            "&per_page=" +
+            pageSize +
+            "&cursor=" +
             mark +
             "&select=id,title,publication_year,doi",
         );
-        const results = r?.results || [];
-        for (const w of results)
+        const results = Array.isArray(r?.results) ? r.results : [];
+        fetched += results.length;
+        for (const w of results) {
+          if (!w || typeof w !== "object") continue;
           papers.push(paper(w.title, w.publication_year, w.doi, null, w.id));
-        cursor = results.length ? r?.meta?.next_cursor : null;
+        }
+        const next =
+          typeof r?.meta?.next_cursor === "string" ? r.meta.next_cursor : "";
+        if (!results.length) {
+          cursor = null;
+        } else if (next) {
+          cursor = next;
+        } else if (
+          typeof r?.meta?.count === "number" &&
+          r.meta.count > fetched
+        ) {
+          throw Error("缺少下一页游标");
+        } else {
+          cursor = null;
+        }
       } else {
         const r = await json(
           "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=AUTHORID:" +
             id +
-            "&format=json&pageSize=100&cursorMark=" +
+            "&format=json&pageSize=" +
+            pageSize +
+            "&cursorMark=" +
             mark,
         );
-        const results = r?.resultList?.result || [];
-        for (const w of results)
+        const results = Array.isArray(r?.resultList?.result)
+          ? r.resultList.result
+          : [];
+        fetched += results.length;
+        for (const w of results) {
+          if (!w || typeof w !== "object") continue;
           papers.push(
             paper(
               w.title,
@@ -79,11 +105,23 @@ async function paged(id, source) {
                 : undefined,
             ),
           );
-        cursor =
+        }
+        const next =
+          typeof r?.nextCursorMark === "string" ? r.nextCursorMark : "";
+        if (
           !results.length ||
-          (typeof r?.hitCount === "number" && papers.length >= r.hitCount)
-            ? null
-            : r?.nextCursorMark;
+          (typeof r?.hitCount === "number" && fetched >= r.hitCount)
+        ) {
+          cursor = null;
+        } else if (!next) {
+          if (typeof r?.hitCount === "number" && r.hitCount > fetched)
+            throw Error("缺少下一页游标");
+          cursor = null;
+        } else if (next === cursor && results.length < pageSize) {
+          cursor = null;
+        } else {
+          cursor = next;
+        }
       }
     }
   } catch (e) {
