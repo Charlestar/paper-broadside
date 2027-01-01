@@ -26,7 +26,7 @@ drqv2.py 自 2021-07-19 首发未改，仓库 README 与图 9 消融均未单列
 
 ## 来源定位
 
-https://arxiv.org/abs/2107.09645v1 arXiv v1（2021-07-20）p. 2 §1、p. 4 §3.1、p. 5 §3.2、p. 9–12 §4.4 与图 9；https://github.com/facebookresearch/drqv2/blob/c0c650b76c6e5d22a7eb5f2edffd1440fe94f8ef/drqv2.py 固定提交 c0c650b 的 drqv2.py:14-45,61,153,241-242 与 dmc.py:206、cfgs/config.yaml:7,21；https://pytorch.org/docs/stable/generated/torch.nn.functional.grid_sample.html PyTorch grid_sample 文档
+https://arxiv.org/abs/2107.09645v1 arXiv v1（2021-07-20）p. 2 §1、p. 4 §3.1、p. 5 §3.2、p. 9–12 §4.4 与图 9；https://github.com/facebookresearch/drqv2/blob/c0c650b76c6e5d22a7eb5f2edffd1440fe94f8ef/drqv2.py 固定提交 c0c650b 的 drqv2.py:14-45,64,153,241-242 与 dmc.py:206、cfgs/config.yaml:7,21；https://pytorch.org/docs/stable/generated/torch.nn.functional.grid_sample.html PyTorch grid_sample 文档
 
 ## 调查记录
 
@@ -52,9 +52,9 @@ https://arxiv.org/abs/2107.09645v1 arXiv v1（2021-07-20）p. 2 §1、p. 4 §3.1
 #### 3.1 调用路径追踪（静态核查）
 
 1. `train.py:55-58` 调用 `dmc.make(task_name, frame_stack, action_repeat, seed)`；`dmc.py:206-211` 将观测渲染为 `height=84, width=84` 的 uint8 RGB 图像，再经 `FrameStackWrapper` 按 `cfgs/config.yaml:7`（`frame_stack: 3`）堆叠为 `(9, 84, 84)`。
-2. `train.py:72-75` 与 `cfgs/config.yaml:21` 以默认 `batch_size: 256` 从回放缓冲区采样，并在 `train.py:182` 调用 `self.agent.update(self.replay_iter, self.global_step)`。
+2. `train.py:68-71` 与 `cfgs/config.yaml:21` 以默认 `batch_size: 256` 从回放缓冲区采样，并在 `train.py:181` 调用 `self.agent.update(self.replay_iter, self.global_step)`。
 3. `drqv2.py:153` 在 `DrQV2Agent.__init__` 中固定实例化 `self.aug = RandomShiftsAug(pad=4)`（全局无配置项覆盖 `pad` 或替换增强类）。
-4. `drqv2.py:241-242` 在 `DrQV2Agent.update` 中执行 `obs = self.aug(obs.float())` 与 `next_obs = self.aug(next_obs.float())`，将增强后的 float32 张量送入 `Encoder.forward`（`drqv2.py:61` 执行 `obs = obs / 255.0 - 0.5`）。
+4. `drqv2.py:241-242` 在 `DrQV2Agent.update` 中执行 `obs = self.aug(obs.float())` 与 `next_obs = self.aug(next_obs.float())`，将增强后的 float32 张量送入 `Encoder.forward`（`drqv2.py:64` 执行 `obs = obs / 255.0 - 0.5`）。
 
 #### 3.2 关键坐标公式复推（静态推导）
 
@@ -95,17 +95,17 @@ https://arxiv.org/abs/2107.09645v1 arXiv v1（2021-07-20）p. 2 §1、p. 4 §3.1
    - 论文 §4.4 图 9（p. 12）的消融仅包含 4 项（SAC→DDPG、n-step 回报、回放缓冲区容量、探索噪声衰减），并未展示双线性插值的消融曲线；官方仓库 `README.md` 的 Method 要点列表也已省略“双线性插值”一项。
    - 最可能的合理解释包括：（a）作者在改用 `F.grid_sample` 时看到其默认模式为 `bilinear`，误以为调用该函数即自动在结果上叠加了四像素双线性平均；（b）或作者在公开代码前曾尝试过带亚像素/双线性插值的原型，后在整理发布代码时改为整数平移而论文 §1/§3.1/§3.2 文本未同步修订。
    - 本调查未在 MuJoCo/DMC 环境中重训 DrQ-v2，因此不判断“真正打开四像素双线性插值（如连续偏移或半像素偏移）”会让 DMC 分数上升、持平还是下降。
-4. **次要发现（仅作背景记录，不与主主张混为一谈）**：复核论文式 (3)（`arXiv:2107.09645v1` p. 5）的探索噪声线性衰减公式 $\sigma(t) = \sigma_{\text{init}} + (1 - \min(t/T, 1))(\sigma_{\text{final}} - \sigma_{\text{init}})$ 时发现，代入 $\sigma_{\text{init}}=1.0,\ \sigma_{\text{final}}=0.1$ 后得到 $\sigma(0)=0.1,\ \sigma(T)=1.0$（首尾写反）；而官方代码 `utils.py:136` 实际实现为 `(1.0 - mix) * init + mix * final`，正确实现了从 $1.0$ 衰减到 $0.1$。
+4. **次要发现（仅作背景记录，不与主主张混为一谈）**：复核论文式 (3)（`arXiv:2107.09645v1` p. 5）的探索噪声线性衰减公式 $\sigma(t) = \sigma_{\text{init}} + (1 - \min(t/T, 1))(\sigma_{\text{final}} - \sigma_{\text{init}})$ 时发现，代入 $\sigma_{\text{init}}=1.0,\ \sigma_{\text{final}}=0.1$ 后得到 $\sigma(0)=0.1,\ \sigma(T)=1.0$（首尾写反）；而官方代码 `utils.py:137` 实际实现为 `(1.0 - mix) * init + mix * final`，正确实现了从 $1.0$ 衰减到 $0.1$。
 
 ### 6. 公开来源索引
 
 - 论文 `arXiv:2107.09645v1`（2021-07-20）：`https://arxiv.org/abs/2107.09645v1`（PDF：`https://arxiv.org/pdf/2107.09645v1`；核查位置：p. 2 §1、p. 4 §3.1、p. 5 §3.2 与式 (3)、p. 9–12 §4.4 与图 9、p. 18 表 2）
 - 官方代码固定提交 `c0c650b76c6e5d22a7eb5f2edffd1440fe94f8ef`：
-  - `drqv2.py`：`https://github.com/facebookresearch/drqv2/blob/c0c650b76c6e5d22a7eb5f2edffd1440fe94f8ef/drqv2.py`（L14-45 `RandomShiftsAug`、L61 `Encoder.forward`、L153 `RandomShiftsAug(pad=4)`、L241-242 `update`）
+  - `drqv2.py`：`https://github.com/facebookresearch/drqv2/blob/c0c650b76c6e5d22a7eb5f2edffd1440fe94f8ef/drqv2.py`（L14-45 `RandomShiftsAug`、L63-64 `Encoder.forward`、L153 `RandomShiftsAug(pad=4)`、L241-242 `update`）
   - `dmc.py`：`https://github.com/facebookresearch/drqv2/blob/c0c650b76c6e5d22a7eb5f2edffd1440fe94f8ef/dmc.py`（L206 `height=84, width=84`、L211 `FrameStackWrapper`）
   - `cfgs/config.yaml`：`https://github.com/facebookresearch/drqv2/blob/c0c650b76c6e5d22a7eb5f2edffd1440fe94f8ef/cfgs/config.yaml`（L7 `frame_stack: 3`、L21 `batch_size: 256`）
-  - `train.py`：`https://github.com/facebookresearch/drqv2/blob/c0c650b76c6e5d22a7eb5f2edffd1440fe94f8ef/train.py`（L55-58、L72-75、L182）
-  - `utils.py`：`https://github.com/facebookresearch/drqv2/blob/c0c650b76c6e5d22a7eb5f2edffd1440fe94f8ef/utils.py`（L130-137 `schedule`）
+  - `train.py`：`https://github.com/facebookresearch/drqv2/blob/c0c650b76c6e5d22a7eb5f2edffd1440fe94f8ef/train.py`（L55-58、L68-71、L181）
+  - `utils.py`：`https://github.com/facebookresearch/drqv2/blob/c0c650b76c6e5d22a7eb5f2edffd1440fe94f8ef/utils.py`（L129-137 `schedule`）
   - `README.md`：`https://github.com/facebookresearch/drqv2/blob/c0c650b76c6e5d22a7eb5f2edffd1440fe94f8ef/README.md`
   - 相关未决提问：`https://github.com/facebookresearch/drqv2/issues/30`
 - PyTorch `grid_sample` 官方文档与内核公式：`https://pytorch.org/docs/stable/generated/torch.nn.functional.grid_sample.html`；`https://github.com/pytorch/pytorch/blob/main/aten/src/ATen/native/GridSampler.h`（L26-35 `grid_sampler_unnormalize`）

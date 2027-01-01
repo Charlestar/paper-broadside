@@ -318,7 +318,7 @@ def run_torch_verification(aug_cls: Any | None, meta: dict[str, Any] | None) -> 
             crop_r = rand84_pad[:, :, sy : sy + h_dmc, sx : sx + h_dmc]
             diff_r = float((out_r - crop_r).abs().max())
             max_rand84_vs_crop = max(max_rand84_vs_crop, diff_r)
-            # After Encoder.forward normalization obs / 255.0 - 0.5 (drqv2.py:61)
+            # After Encoder.forward normalization obs / 255.0 - 0.5 (drqv2.py:64)
             diff_enc = float(((out_r / 255.0 - 0.5) - (crop_r / 255.0 - 0.5)).abs().max())
             max_rand84_vs_crop_enc = max(max_rand84_vs_crop_enc, diff_enc)
 
@@ -380,7 +380,7 @@ def run_torch_verification(aug_cls: Any | None, meta: dict[str, Any] | None) -> 
     # (c) Gradient check: obs from replay buffer has requires_grad=False
     grad_required = bool(batch_out.requires_grad)
 
-    # 4. Secondary check: Eq. (3) in arXiv:2107.09645v1 p.5 vs utils.py:136
+    # 4. Secondary check: Eq. (3) in arXiv:2107.09645v1 p.5 vs utils.py:137
     def eq3_paper(t: float, T: float = 500000.0, s_init: float = 1.0, s_final: float = 0.1) -> float:
         return s_init + (1.0 - min(t / T, 1.0)) * (s_final - s_init)
 
@@ -578,7 +578,7 @@ def main() -> int:
         print()
 
         s3 = res["secondary_note_eq3_noise_schedule"]
-        print("[5] Secondary note: arXiv:2107.09645v1 Eq. (3) (p.5) vs utils.py:136")
+        print("[5] Secondary note: arXiv:2107.09645v1 Eq. (3) (p.5) vs utils.py:137")
         print(f"  Paper Eq. (3): sigma(0)={s3['paper_eq3_t0']:.2f}, sigma(T)={s3['paper_eq3_tT']:.2f} (inverted)")
         print(f"  Code utils.py: sigma(0)={s3['code_utils_t0']:.2f}, sigma(T)={s3['code_utils_tT']:.2f} (correct decay)")
     else:
