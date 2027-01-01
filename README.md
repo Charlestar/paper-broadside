@@ -140,7 +140,9 @@ Paper Broadside is a community-maintained evidence registry for AI research. Exp
 <p align="center">
   <a href="https://github.com/464263625jxd-hue"><img src="https://avatars.githubusercontent.com/u/255931429?s=144" width="56" height="56" alt="@464263625jxd-hue" title="@464263625jxd-hue" /></a>
   <a href="https://github.com/7487"><img src="https://avatars.githubusercontent.com/u/35531877?s=144" width="56" height="56" alt="@7487" title="@7487" /></a>
+  <a href="https://github.com/AIlIIl1024"><img src="https://avatars.githubusercontent.com/u/328591157?s=144" width="56" height="56" alt="@AIlIIl1024" title="@AIlIIl1024" /></a>
   <a href="https://github.com/ArcherPeng"><img src="https://avatars.githubusercontent.com/u/5562511?s=144" width="56" height="56" alt="@ArcherPeng" title="@ArcherPeng" /></a>
+  <a href="https://github.com/AstraHan0531"><img src="https://avatars.githubusercontent.com/u/284492551?s=144" width="56" height="56" alt="@AstraHan0531" title="@AstraHan0531" /></a>
   <a href="https://github.com/Astrahan6657"><img src="https://avatars.githubusercontent.com/u/358594949?s=144" width="56" height="56" alt="@Astrahan6657" title="@Astrahan6657" /></a>
   <a href="https://github.com/Banboosu"><img src="https://avatars.githubusercontent.com/u/27681401?s=144" width="56" height="56" alt="@Banboosu" title="@Banboosu" /></a>
   <a href="https://github.com/Beey1234567"><img src="https://avatars.githubusercontent.com/u/286167812?s=144" width="56" height="56" alt="@Beey1234567" title="@Beey1234567" /></a>
@@ -148,6 +150,7 @@ Paper Broadside is a community-maintained evidence registry for AI research. Exp
   <a href="https://github.com/Brandenburg-maker"><img src="https://avatars.githubusercontent.com/u/246817450?s=144" width="56" height="56" alt="@Brandenburg-maker" title="@Brandenburg-maker" /></a>
   <a href="https://github.com/Bryce-border"><img src="https://avatars.githubusercontent.com/u/195774296?s=144" width="56" height="56" alt="@Bryce-border" title="@Bryce-border" /></a>
   <a href="https://github.com/Cadenana"><img src="https://avatars.githubusercontent.com/u/128115160?s=144" width="56" height="56" alt="@Cadenana" title="@Cadenana" /></a>
+  <a href="https://github.com/Canscx"><img src="https://avatars.githubusercontent.com/u/36366115?s=144" width="56" height="56" alt="@Canscx" title="@Canscx" /></a>
   <a href="https://github.com/Charlestar"><img src="https://avatars.githubusercontent.com/u/46734020?s=144" width="56" height="56" alt="@Charlestar" title="@Charlestar" /></a>
   <a href="https://github.com/chy123chy"><img src="https://avatars.githubusercontent.com/u/31273652?s=144" width="56" height="56" alt="@chy123chy" title="@chy123chy" /></a>
   <a href="https://github.com/ConflagrationJ"><img src="https://avatars.githubusercontent.com/u/104431972?s=144" width="56" height="56" alt="@ConflagrationJ" title="@ConflagrationJ" /></a>
@@ -185,6 +188,7 @@ Paper Broadside is a community-maintained evidence registry for AI research. Exp
   <a href="https://github.com/qingpuyuzecheng123"><img src="https://avatars.githubusercontent.com/u/375123864?s=144" width="56" height="56" alt="@qingpuyuzecheng123" title="@qingpuyuzecheng123" /></a>
   <a href="https://github.com/Qiongkura"><img src="https://avatars.githubusercontent.com/u/242418147?s=144" width="56" height="56" alt="@Qiongkura" title="@Qiongkura" /></a>
   <a href="https://github.com/QSam2023"><img src="https://avatars.githubusercontent.com/u/153822504?s=144" width="56" height="56" alt="@QSam2023" title="@QSam2023" /></a>
+  <a href="https://github.com/rainbowechoes"><img src="https://avatars.githubusercontent.com/u/38370475?s=144" width="56" height="56" alt="@rainbowechoes" title="@rainbowechoes" /></a>
   <a href="https://github.com/rashawnnamita"><img src="https://avatars.githubusercontent.com/u/375502805?s=144" width="56" height="56" alt="@rashawnnamita" title="@rashawnnamita" /></a>
   <a href="https://github.com/RiffTrace"><img src="https://avatars.githubusercontent.com/u/38393946?s=144" width="56" height="56" alt="@RiffTrace" title="@RiffTrace" /></a>
   <a href="https://github.com/ROLLwind"><img src="https://avatars.githubusercontent.com/u/54061367?s=144" width="56" height="56" alt="@ROLLwind" title="@ROLLwind" /></a>
