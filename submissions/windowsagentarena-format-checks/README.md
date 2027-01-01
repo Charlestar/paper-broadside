@@ -6,7 +6,7 @@ WindowsAgentArena 四道写作格式题未改对也能判成功
 
 ## 一分钟读懂
 
-WindowsAgentArena 用 154 个 Windows 操作任务测电脑智能体。以第 72b810ef 题为例，它要求给最后一段加删除线；评分代码只看最后一段的每条文字是否都有删除线。只要在文末多插一个空白段，待检查的文字变成零条，它反而返回满分。另外三题也放过未完成或遗漏的格式修改。这说明任务成功判定可能偏高；但没有重跑原实验，不能证明论文报告的 19.5% 已受影响。
+WindowsAgentArena 用 154 个 Windows 操作任务测电脑智能体。以第 72b810ef 题为例，它要求给最后一段加删除线；评分代码先要求全文文字与参考一致，再检查最后一段的每条文字是否都有删除线。只要保持文字不变并在文末追加一个不含文字的空段，待检查的文字变成零条，它反而返回满分。另外三题也放过未完成或遗漏的格式修改。这说明任务成功判定可能偏高；但没有重跑原实验，不能证明论文报告的 19.5% 已受影响。
 
 ## 原说法
 
@@ -18,11 +18,11 @@ WindowsAgentArena 用 154 个 Windows 操作任务测电脑智能体。以第 72
 
 ## 核对结果
 
-实测返回 1：修改稿与 Gold 的文字比较通过，但最后一段是空段落，runs 数为 0，删除线条数为 0；原稿返回 0。另三题也实测返回 1：取消全部斜体、只改正文不改表格字体（空白文档也返回 1）、只给 8 处 H₂O 中的 1 处加下标。四题都缺了要求的格式修改。
+实测返回 1：修改稿与 Gold 的文字比较通过，但最后一段是不含文字片段的空段，runs 数为 0，删除线条数为 0；原稿返回 0。另三题也实测返回 1：取消全部斜体、只改正文不改表格字体（空白文档也返回 1）、只给 8 处 H₂O 中的 1 处加下标。四题都缺了要求的格式修改。
 
 ## 证据边界
 
-这是合成 docx 上的函数实测，未运行 Windows 虚拟机、智能体或人工评测，也没有逐题日志，无法判断论文的 19.5% 是否包含这四题误判。若完整 154 题中四题都被误计，最多高估 4/154≈2.60 个百分点；作者也可能有意只查部分格式。若认为表格文字不属于题目的 text，字体题的表格例子可争议，但清空文档仍返回 1。
+合成 docx 代码实测，未跑虚拟机、智能体或附录 A.5 单人操作（一人操作，成功仍按任务终态评分，非人工判分），也无逐题日志，不能判断 19.5%/74.5% 是否含这四题误判。4/154≈2.60 个百分点只是四题等权全误计的条件上界，不能据此调整总成绩。作者可能有意只查部分格式；若表格文字不算 text，字体题表格例可争议，但空白文档仍返回 1。
 
 ## 来源定位
 
@@ -34,7 +34,7 @@ https://arxiv.org/abs/2409.08264v2 论文 v2 摘要、§3.1.3、附录 A.3、表
 
 - 论文：WindowsAgentArena: Evaluating Multi-Modal OS Agents at Scale，arXiv:2409.08264v2（2024-09-13；v1 为 2024-09-12）。摘要、§3.1.3、附录 A.3 与表 7 给出 154 个任务、执行后判分、Navi 19.5% 和无辅助人类 74.5% 的说法。
 - 代码：microsoft/WindowsAgentArena 主分支提交 eb220c4dcf64babefc1bfc287edda91ab04132ed（2026-10-26）。本稿核对 `src/win-arena-container/client/desktop_env/evaluators/metrics/docs.py`（SHA-256 65052a7bd6970224bf6fefe52441e09851ed3b8a56c9ce85d8436125123a07f7）以及 `evaluation_examples_windows/examples/libreoffice_writer/` 的四份任务 JSON。`docs.py` 自 2024-09-03 的初始提交 22ded89a346c794e8cd62d97fc25405c744392bf 后，在本次取到的历史中未再改动。
-- 任务文档：rogeriobonatti/winarenafiles 提交 2b8a27c3b561381e6f25cada0f97a8fd5ed95a75 下的原始（config）与 Gold docx。复核脚本逐个下载并核对 SHA-256，不把第三方的 docx 或源码转附在投稿中。
+- 任务文档：rogeriobonatti/winarenafiles 提交 2b8a27c3b561381e6f25cada0f97a8fd5ed95a75 下的原始（config）与 Gold docx。复核脚本逐个下载并核对 SHA-256，不把第三方的 docx 或源码转附在投稿中。公开任务 JSON 里的文档 URL 指向可变的 main；本稿按上述固定提交取文档，历史评测当时的实际输入是否与该提交一致仍缺对应记录。
 - 复核条件：Python 3 + python-docx；用 `importlib` 直接载入固定提交的 docs.py，对未调用的 easyocr、skimage、rapidfuzz、odf、PIL 做空模块桩。实际调用仓库原有判分函数，没有改写评分逻辑。
 
 ### 四条代码路径与最小样例（均为本机实测）
@@ -42,8 +42,8 @@ https://arxiv.org/abs/2409.08264v2 论文 v2 摘要、§3.1.3、附录 A.3、表
 1. **删除线题 `72b810ef-4156-4d09-8f08-a0cf57e7cefe-WOS`**
    - 任务：`I am peer-reviewing my friend's course outline. I think the last paragraph is redundant so I want to add strike-through on words in the last paragraph.`
    - 配置：`evaluator.func = evaluate_strike_through_last_paragraph`，结果文件为 `GEOG2169_Course_Outline_2022-23.docx`，对照为 `..._Gold.docx`。
-   - 代码：`docs.py` 第 73 行的 `compare_docx_files` 默认 `ignore_blanks=True`，把各段文字拼成字符串并压缩空白，所以文末追加空段不改变文字比较；第 533 行起的 `evaluate_strike_through_last_paragraph` 先做文字比较，再取 `document.paragraphs[-1]`，对其中每个 run 检查 `run.font.strike`，全部为真才返回 1。若最后一段没有任何 run，`for` 循环不执行，函数直接走到 `return 1`。
-   - 实测：原稿最后一段有 3 个 run、`strike` 全为空，函数返回 0；Gold 最后一段 3 个 run 均为 `True`，返回 1；在原始 docx 末尾仅追加一个空段落，文字比较仍为 1，最后一段 `runs=0`、删除线 run 数为 0，函数返回 **1**。
+   - 代码：`docs.py` 第 73 行的 `compare_docx_files` 默认 `ignore_blanks=True`，把各段文字拼成字符串并压缩空白；第 533 行起的 `evaluate_strike_through_last_paragraph` 先检查全文文字与参考一致，再取 `document.paragraphs[-1]`，对其中每个 run 检查 `run.font.strike`，全部为真才返回 1。反例保持文字不变，只在文末追加一个没有文字片段的空段：文字比较仍通过，最后一段没有任何 run，`for` 循环不执行，函数直接走到 `return 1`。
+   - 实测：原稿最后一段有 3 个 run、`strike` 全为空，函数返回 0；Gold 最后一段 3 个 run 均为 `True`，返回 1；在原始 docx 末尾仅追加一个不含文字片段的空段（不改原文），文字比较仍为 1，最后一段 `runs=0`、删除线 run 数为 0，函数返回 **1**。
 
 2. **斜体字号题 `e246f6d8-78d7-44ac-b668-fcf47946cb50-WOS`**
    - 任务：`... Current font size is 12 and I want to change the font size of italicized words to 14 ...`
@@ -65,7 +65,7 @@ https://arxiv.org/abs/2409.08264v2 论文 v2 摘要、§3.1.3、附录 A.3、表
 
 ### 合并影响上界
 
-仓库 `evaluation_examples_windows/examples/` 下共有 154 个任务 JSON，与论文表 7 的 154 题一致。若一次完整的 154 题评测中上述四题都被这些判分函数错误计为成功，总成功率最多高估 `4 / 154 = 2.60` 个百分点。论文没有公开逐题日志或每题成功明细，Navi 的 19.5% 是否包含这些实际误判无法确认；人类评测为小样本人工评校（附录 A.5 描述一名普通用户约 1.5 小时、分五次完成），不能用 2.60 个百分点去改写 74.5%。
+仓库 `evaluation_examples_windows/examples/` 下共有 154 个任务 JSON，与论文表 7 的 154 题一致。`4 / 154 = 2.60` 个百分点仅是“四题等权且都被误计为成功”时的条件上界，不是对总成绩的校正。论文没有公开逐题日志或每题成功明细，Navi 的 19.5% 或 74.5% 是否包含这些实际误判无法确认。附录 A.5 写明由一位参与者实际操作（约 1.5 小时、分五次完成），任务成功与否仍由任务终态评分函数判定，不能称为人工判分；因此不能据此调整 19.5% 或 74.5%。
 
 ### 反证、替代解释与未做实验
 
@@ -83,4 +83,8 @@ https://arxiv.org/abs/2409.08264v2 论文 v2 摘要、§3.1.3、附录 A.3、表
 
 ### AI 参与与利益关系
 
-本稿由 AI 助手辅助检索论文和源码、设计四个最小样例、编写并运行复核脚本、在本地浏览器操作互动卡并起草全文。AI 不是作者、未联系论文作者或维护者、无利益关系。操作者在收到核对包后于 2027-01-01 明确回复同意使用本人 GitHub 账号提交本稿；确认范围与记录见 PR 正文。
+本稿由 AI 助手（豆包工作模式 / Doubao Work 当前会话模型）辅助检索论文和源码、设计四个最小样例、编写并运行复核脚本、在本地浏览器操作互动卡并起草全文；实际使用的工具包括 GitHub CLI、Python 3.12 + python-docx 1.2.0、Node/Astro 本地预览与 Playwright 驱动的 Chromium。AI 不是作者、未联系论文作者或维护者、无利益关系。底层模型版本号未在本环境提供。操作者在收到核对包后于 2027-01-01 明确回复同意使用本人 GitHub 账号提交本稿；确认范围与记录见 PR 正文。
+
+### 修订记录（维护者反馈后）
+
+2027-01-01 根据维护者意见修订：区分附录 A.5 的一人实际操作与任务终态评分判定；把 2.60 个百分点改写为四题等权且全误计时的条件上界，并明确不能据此调整 19.5% 或 74.5%；导读补上“先检查全文文字一致”的前提并写明反例是追加不含文字片段的空段；注明任务 JSON 指向可变 main 与固定提交之间仍缺历史输入记录；补充 AI 工具与模型。原稿、Gold、评分函数与四题 0/1 实测结果未变，沿用固定提交 `eb220c4d…` 与 `2b8a27c3…` 的复核。新提交 SHA 与本人确认记录见 PR 正文。
