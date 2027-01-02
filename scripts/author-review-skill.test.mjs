@@ -850,6 +850,112 @@ test("OpenAlex 与 Europe PMC 分页容忍空项、校验响应格式、检测�
       assert.equal(malformed["Europe PMC"].papers[0].title, "EPMC Page 1");
       assert.equal(malformed["Europe PMC"].error, "响应格式错误");
     }
+
+    // 9) Empty page 2 with declared total=2 (1/2) preserves page 1 paper and reports 分页提前结束，仅获取 1/2 条 for both OpenAlex and Europe PMC (with or without echoed cursor).
+    for (const page2Cursor of [undefined, null, "2"]) {
+      const emptyPageTwo = await runPagedScenario({
+        openAlex: (c) =>
+          c === "*"
+            ? {
+                meta: { count: 2, next_cursor: "2" },
+                results: [
+                  {
+                    id: "https://openalex.org/W10",
+                    title: "OA Empty P2",
+                    publication_year: 2024,
+                  },
+                ],
+              }
+            : { meta: { count: 2, next_cursor: page2Cursor }, results: [] },
+        epmc: (c) =>
+          c === "*"
+            ? {
+                hitCount: 2,
+                nextCursorMark: "2",
+                resultList: {
+                  result: [{ title: "EPMC Empty P2", pubYear: "2024" }],
+                },
+              }
+            : {
+                hitCount: 2,
+                ...(page2Cursor !== undefined
+                  ? { nextCursorMark: page2Cursor }
+                  : {}),
+                resultList: { result: [] },
+              },
+      });
+      assert.equal(emptyPageTwo.OpenAlex.papers.length, 1);
+      assert.equal(emptyPageTwo.OpenAlex.papers[0].title, "OA Empty P2");
+      assert.equal(emptyPageTwo.OpenAlex.error, "分页提前结束，仅获取 1/2 条");
+      assert.equal(emptyPageTwo["Europe PMC"].papers.length, 1);
+      assert.equal(emptyPageTwo["Europe PMC"].papers[0].title, "EPMC Empty P2");
+      assert.equal(
+        emptyPageTwo["Europe PMC"].error,
+        "分页提前结束，仅获取 1/2 条",
+      );
+    }
+
+    // 10) Empty first page with declared total=2 (0/2) reports 分页提前结束，仅获取 0/2 条 for both sources.
+    const emptyZeroOfTwo = await runPagedScenario({
+      openAlex: () => ({ meta: { count: 2, next_cursor: null }, results: [] }),
+      epmc: () => ({
+        hitCount: 2,
+        nextCursorMark: "*",
+        resultList: { result: [] },
+      }),
+    });
+    assert.equal(emptyZeroOfTwo.OpenAlex.papers.length, 0);
+    assert.equal(emptyZeroOfTwo.OpenAlex.error, "分页提前结束，仅获取 0/2 条");
+    assert.equal(emptyZeroOfTwo["Europe PMC"].papers.length, 0);
+    assert.equal(
+      emptyZeroOfTwo["Europe PMC"].error,
+      "分页提前结束，仅获取 0/2 条",
+    );
+
+    // 11) Empty first page with declared total=0 (0/0) or missing total finishes cleanly with error === "".
+    for (const [oaResp, epmcResp] of [
+      [
+        { meta: { count: 0, next_cursor: null }, results: [] },
+        { hitCount: 0, nextCursorMark: "*", resultList: { result: [] } },
+      ],
+      [{ results: [] }, { resultList: { result: [] } }],
+    ]) {
+      const cleanEmpty = await runPagedScenario({
+        openAlex: () => oaResp,
+        epmc: () => epmcResp,
+      });
+      assert.equal(cleanEmpty.OpenAlex.papers.length, 0);
+      assert.equal(cleanEmpty.OpenAlex.error, "");
+      assert.equal(cleanEmpty["Europe PMC"].papers.length, 0);
+      assert.equal(cleanEmpty["Europe PMC"].error, "");
+    }
+
+    // 12) Single-page completion with declared total=1 (1/1) finishes cleanly with error === "" for both sources.
+    const singleOneOfOne = await runPagedScenario({
+      openAlex: () => ({
+        meta: { count: 1, next_cursor: null },
+        results: [
+          {
+            id: "https://openalex.org/W11",
+            title: "OA Single",
+            publication_year: 2024,
+          },
+        ],
+      }),
+      epmc: () => ({
+        hitCount: 1,
+        nextCursorMark: "*",
+        resultList: {
+          result: [{ title: "EPMC Single", pubYear: "2024" }],
+        },
+      }),
+    });
+    assert.equal(singleOneOfOne.OpenAlex.papers.length, 1);
+    assert.equal(singleOneOfOne.OpenAlex.papers[0].title, "OA Single");
+    assert.equal(singleOneOfOne.OpenAlex.error, "");
+    assert.equal(singleOneOfOne["Europe PMC"].papers.length, 1);
+    assert.equal(singleOneOfOne["Europe PMC"].papers[0].title, "EPMC Single");
+    assert.equal(singleOneOfOne["Europe PMC"].error, "");
   } finally {
     globalThis.fetch = originalFetch;
   }

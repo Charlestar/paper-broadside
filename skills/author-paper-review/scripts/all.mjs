@@ -123,7 +123,12 @@ async function paged(id, source) {
         const total = Number.isFinite(r.hitCount) ? r.hitCount : null;
         const next =
           typeof r.nextCursorMark === "string" ? r.nextCursorMark : "";
-        if (!results.length || (total !== null && fetched >= total)) {
+        if (!results.length) {
+          if (total !== null && total > fetched) {
+            throw Error(`分页提前结束，仅获取 ${fetched}/${total} 条`);
+          }
+          cursor = null;
+        } else if (total !== null && fetched >= total) {
           cursor = null;
         } else if (!next) {
           if (total !== null && total > fetched) throw Error("缺少下一页游标");
