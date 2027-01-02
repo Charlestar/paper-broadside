@@ -512,7 +512,7 @@ test("draft.ts 普通投稿页刷新后键名稳定、保留附件提醒且取�
       assert.equal(reloadChanged, 1);
       assert.equal(
         reloaded.note.textContent,
-        "正文已恢复。请重新添加配图和附件。",
+        "正文已恢复。请重新添加配图和附件并恢复框选。",
       );
 
       // 取消勾选暂存应精确删除同一键，不留孤儿键
@@ -784,7 +784,7 @@ test("draft.ts 与 URL 预设页联用：键名独立稳定、刷新不覆盖未
       assert.equal(matchingReload.refInput.value, "PIR-2026-000002");
       assert.equal(
         matchingReload.note.textContent,
-        "正文已恢复。请重新添加配图和附件。",
+        "正文已恢复。请重新添加配图和附件并恢复框选。",
       );
 
       matchingReload.enable.checked = false;
