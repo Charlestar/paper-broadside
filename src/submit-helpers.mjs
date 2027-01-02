@@ -1,3 +1,4 @@
+import { formatExcerpt } from "./excerpts.mjs";
 // Shared pure helpers for Submit.astro and Evidence.jsx so core UI state
 // transitions can be unit-tested cleanly across Node 22 and Node 26.
 
@@ -150,6 +151,7 @@ export function formatEvidenceCopy(props, labels, anchor, loc) {
     props.一句话标题,
     props.一分钟读懂,
     ...[...labels, "证据边界", "来源定位"].map((k) => k + " · " + props[k]),
+    ...(props.excerpts ?? []).map(item => formatExcerpt(item, props.images)),
     ...props.images.map(
       (img) =>
         img.stage +

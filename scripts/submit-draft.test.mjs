@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { bindDraft, parseSavedDraft } from "../src/draft.ts";
+import { evidenceSpec } from "../src/submission.mjs";
 import {
   applySubmitPresets,
   copyWithFallback,
@@ -1452,4 +1453,56 @@ test("Evidence 复制回退去除首尾空行，且后续剪贴板写入成功�
   assert(evidenceSource.includes("formatEvidenceCopy("));
   assert(evidenceSource.includes("copyWithFallback("));
   assert(!evidenceSource.includes("setCopy(text)"));
+});
+
+test("证据卡保留调查记录 HTML 与摘抄，摘抄不依赖互动步骤过滤", () => {
+  const record = "<h3>复核记录</h3><p><mark>原文</mark></p>";
+  const excerpts = [{
+    role: "差异",
+    kind: "文本",
+    source: "https://example.org/paper",
+    location: "v1 第 3 页",
+    note: "核对条件",
+    text: "原文⟦差异⟧",
+  }];
+  const spec = evidenceSpec({
+    一句话标题: "标题",
+    一分钟读懂: "摘要",
+    原说法: "原说法",
+    动手核对: "动手核对",
+    核对结果: "核对结果",
+    证据边界: "边界",
+    来源定位: "https://example.org/paper 第 3 页",
+    调查记录: "原始 Markdown",
+    record,
+    excerpts,
+    images: [],
+  }, "EVID-TEST");
+  const props = spec.elements.evidence.props;
+  assert.equal(props.record, record);
+  assert.deepEqual(props.excerpts, excerpts);
+  const evidenceSource = readFileSync("src/Evidence.jsx", "utf8");
+  assert(evidenceSource.includes("className=\"evidenceRecord\""));
+  assert.match(evidenceSource, /excerpts\.map\(\(item, i\) =>\s*\n?\s*<Excerpt/);
+});
+
+test("旧版八段暂存内容完整恢复，再编辑时保存独立的摘抄字段", () => {
+  const body = Array.from({length: 8}, (_, i) => "原稿" + i);
+  const fx = createDraftFixture({fieldValues: Array(9).fill("")});
+  fx.fields[8].name = "证据摘抄";
+  const mem = makeMemoryStorage({
+    [fx.key]: JSON.stringify({kind:"新主张", ref:"论文", body}),
+  });
+  withGlobals({
+    document: { value: fx.documentMock, writable:true },
+    location: { value: fx.locationMock, writable:true },
+    sessionStorage: { value: mem.storage, writable:true },
+    MutationObserver: { value: undefined, writable:true },
+  }, () => {
+    bindDraft(fx.form, () => {});
+    assert.deepEqual(fx.fields.map(f=>f.value), [...body,""]);
+    fx.fields[8].value = "### 原文 · 文本";
+    fx.form.dispatch("input", {target:fx.fields[8]});
+    assert.deepEqual(JSON.parse(mem.map.get(fx.key)).body, [...body,fx.fields[8].value]);
+  });
 });
