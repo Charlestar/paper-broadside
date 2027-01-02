@@ -6,7 +6,7 @@ DrQ-v2 声称随机平移叠加双线性平均，官方代码实际退化为整�
 
 ## 一分钟读懂
 
-视觉强化学习直接看画面学控制，常用“随机平移画面”防止模型死记背景。DrQ-v2 论文把“平移后做双线性插值（用相邻四像素均值替换原像素）”列为核心改进，称可带来全面提分。但实测官方代码（84×84 画面、边缘填 4 像素）在全部 81 种偏移下，采样点都刚好落在整数像素中心，单像素权重至少 0.99998，实际等价于纯整数裁剪（仅差 float32 舍入误差 ≤0.004/255），并未做四像素平均。官方曲线仍出自该代码，但不应归因于双线性插值。
+视觉强化学习直接看画面学控制，常用“随机平移画面”防止模型死记背景。DrQ-v2 论文把“平移后做双线性插值（用相邻四像素均值替换原像素）”列为核心改进，称可带来全面提分。但实测官方代码（84×84 画面、边缘填 4 像素）在全部 81 种偏移下，采样点都刚好落在整数像素中心，单像素权重至少 0.99998，实际等价于纯整数裁剪（仅差 float32 舍入误差 ≤0.004/255），并未做四像素平均。仅凭这份公开代码，无法确认论文中的提分来自四像素平均。
 
 ## 原说法
 
@@ -18,7 +18,7 @@ DrQ-v2 声称随机平移叠加双线性平均，官方代码实际退化为整�
 
 ## 核对结果
 
-PyTorch 2.16.0 实测 drqv2.py:14-45（合成图）：4×4 棋盘对照落点 u=2.5、输出 50（四像素均值）；官方移 2 格落点 u=2.0、输出 100（整数裁剪零差）。84×84 填 4 格全 81 偏移下，float32 偏离整数 ≤7.6e-6、主权重 ≥0.99998；256 批全匹配整数裁剪（归一化差 ≤1.3e-5）。
+PyTorch 2.16.0 实测 drqv2.py:14-45（合成图）：4×4 棋盘对照 u=2.5 得 50（四像素均值），官方 u=2.0 得 100（裁剪零差）。84×84 填 4 格枚举 81 偏移，偏离整数 ≤7.63e-6、主权重 ≥0.99998；单批 256 个输出均在容差内匹配整数裁剪（归一化差 ≤1.3e-5）。
 
 ## 证据边界
 
@@ -82,7 +82,7 @@ https://arxiv.org/abs/2107.09645v1 arXiv v1（2021-07-20）p. 2 §1、p. 4 §3.1
 | 1a. 最小对照（半像素平移） | $4\times 4$ 棋盘（0/100），$\text{pad}=2$（$H=8$），人工给半像素位移 $s=2.5$ | `grid[0,0] = [-0.25, -0.25]` → $u = [2.5, 2.5]$；首像素输出 `50.0`；内部 $3\times 3$ 全为 `50.0`；与精确四邻域均值最大差 `0.000e+00` | 当位移含半像素小数时，`F.grid_sample` 确实精确执行四像素均值 |
 | 1b. 最小反例（DrQ-v2 整数平移） | 同上 $4\times 4$ 棋盘，按 `drqv2.py` 取整数位移 $s=2$ | `grid[0,0] = [-0.375, -0.375]` → $u = [2.0, 2.0]$；首像素输出 `100.0`；与纯整数裁剪最大差 `0.000e+00`；与四邻域均值最大差 `50.0` | 2 的幂次尺寸下无浮点误差，与纯整数裁剪逐位一致 |
 | 2. 论文 DMC 参数全遍历 | $84\times 84$，$\text{pad}=4$（$H=92$），遍历全部 $9\times 9 = 81$ 种整数位移（棋盘 0/255 与 9 通道随机 uint8） | float32：$\max \lvert u - (k+s) \rvert = 7.629 \times 10^{-6}$，二维主像素最小权重 `0.99998474`；棋盘相对整数裁剪最大差 `0.003891`（float64 降至 `7.248e-12`），随机 9 通道相对整数裁剪最大差 `0.003281`（经 `obs/255-0.5` 后 `1.287e-5`）；棋盘内部与四像素均值相差 `127.5`（归一化后 `0.5000`） | 仅因 $1/92$ 在 binary32 无法精确表示而产生 $\sim 10^{-5}$ 量级舍入微扰，非四像素平均 |
-| 3. 未改原类批量实测 | 直接调用原样提取的 `RandomShiftsAug(pad=4)`，输入 `batch_size=256 × (9, 84, 84)` 随机 uint8（seed=2021） | `256/256` 样本匹配精确整数裁剪（共覆盖 `79/81` 种位移），最大像素差 `0.003281`（归一化后 `1.287e-5`）；输出 `requires_grad = False` | 真实默认训练批量下无一例执行四像素平均 |
+| 3. 未改原类单批实测 | 将同一张 `(9, 84, 84)` 随机 uint8 合成图（seed=2021）重复 256 份组成单批，调用一次原样提取的 `RandomShiftsAug(pad=4)` | 单批 `256/256` 个输出均在容差内匹配精确整数裁剪（实见 `79/81` 种位移，全 81 种覆盖由第 2 项枚举验证），最大像素差 `0.003281`（归一化后 `1.287e-5`）；输出 `requires_grad = False` | 单批 256 个输出均未执行四像素平均 |
 
 同时在无 PyTorch 环境的纯 Python 3.14.10 下独立运行了同一脚本，复现了 $4\times 4$ 棋盘 `50.0` vs `100.0` 以及 $84\times 84,\ \text{pad}=4$ 下 float32 坐标最大误差 `7.629e-6`、最小主像素权重 `0.99998474`。
 
@@ -123,3 +123,48 @@ https://arxiv.org/abs/2107.09645v1 arXiv v1（2021-07-20）p. 2 §1、p. 4 §3.1
 - **AI 参与**：本稿的文献定位、公式推导、验证脚本编写、实测运行及文案起草由 AI 助手 Google Antigravity（Gemini）辅助完成；全过程**未使用** Claude 模型或 Claude 工具。
 - **独立性与复核边界**：本阶段结果为投稿方自查与自动化验证脚本产出，不构成独立第三方人类复核。
 - **利益关系**：与 DrQ-v2 作者及所属机构（NYU / FAIR）无已知利益冲突。
+
+## 证据摘抄
+
+### 原文 · 文本
+来源 https://arxiv.org/pdf/2107.09645v1#page=4
+定位 Yarats 等，arXiv:2107.09645v1（2021-07-20）第 4 页 §3.1 Image Augmentation
+批注 论文在此将双线性插值明确定义为“把每个像素替换为最近四像素的均值”，并声称这一修改带来全面性能提升。
+~~~
+In the settings of visual continuous control by DMC, this augmentation can be instantiated by first padding each side of 84 × 84 observation rendering by 4 pixels (by repeating boundary pixels), and then selecting a random 84 × 84 crop, yielding the original image shifted by ±4 pixels. We also find it useful to ⟦apply bilinear interpolation on top of the shifted image (i.e, we replace each pixel value with the average of the four nearest pixel values)⟧. In our experience, this modification provides an additional performance boost across the board.
+~~~
+
+### 对照 · 代码
+来源 https://github.com/facebookresearch/drqv2/blob/c0c650b76c6e5d22a7eb5f2edffd1440fe94f8ef/drqv2.py#L24-L32
+定位 facebookresearch/drqv2 · c0c650b · drqv2.py 第 24–32 行（RandomShiftsAug.forward 基础网格）
+批注 eps=1/H 使基础网格落在填充后每个像素的精确中心 (2k+1)/H-1，相邻格点步长为 2/H，尚未引入任何亚像素偏移。
+~~~
+eps = 1.0 / (h + 2 * self.pad)
+arange = ⟦torch.linspace(-1.0 + eps,
+                        1.0 - eps,
+                        h + 2 * self.pad,
+                        device=x.device,
+                        dtype=x.dtype)[:h]⟧
+arange = arange.unsqueeze(0).repeat(h, 1).unsqueeze(2)
+base_grid = torch.cat([arange, arange.transpose(1, 0)], dim=2)
+base_grid = base_grid.unsqueeze(0).repeat(n, 1, 1, 1)
+~~~
+
+### 差异 · 代码
+来源 https://github.com/facebookresearch/drqv2/blob/c0c650b76c6e5d22a7eb5f2edffd1440fe94f8ef/drqv2.py#L34-L45
+定位 facebookresearch/drqv2 · c0c650b · drqv2.py 第 34–45 行（RandomShiftsAug.forward 随机平移与采样）
+批注 第 34 行 torch.randint 仅采样整数位移，第 39 行乘以单像素步长 2/(h+2*pad) 后叠加到像素中心网格，再经第 45 行 align_corners=False 反归一化恰好落回整数格点 k+s，退化为整数裁剪而非四像素平均。
+~~~
+shift = ⟦torch.randint⟧(0,
+                      2 * self.pad + 1,
+                      size=(n, 1, 1, 2),
+                      device=x.device,
+                      dtype=x.dtype)
+shift *= 2.0 / (h + 2 * self.pad)
+
+grid = base_grid + shift
+return F.grid_sample(x,
+                     grid,
+                     padding_mode='zeros',
+                     align_corners=False)
+~~~
